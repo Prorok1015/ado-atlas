@@ -59,11 +59,8 @@ input,textarea{background:var(--field);color:var(--txt);border:1px solid var(--l
 textarea{resize:vertical;min-height:4.308rem;font-family:ui-monospace,Consolas,monospace}
 .row{display:flex;gap:0.615rem}.row>*{flex:1}
 .actions{display:flex;gap:0.615rem;margin-top:0.462rem;flex-wrap:wrap;align-items:center}.actions .btn{flex:1}
-/* Sticky actions: keep Save reachable on long descriptions. The actions sgroup
-   pins to the bottom of the scrolling sidebar with a top border so it visually
-   separates from the form below the fold. */
-.sgroup[data-sg="actions"]{position:sticky;bottom:0;background:var(--bg);border-top:1px solid var(--line);margin-top:auto;z-index:50;padding:0.462rem 1.077rem 0.769rem;margin-left:-0.923rem;margin-right:-0.923rem;margin-bottom:0;box-shadow:0 -0.308rem 1.231rem rgba(0,0,0,0.12)}
-body.light .sgroup[data-sg="actions"]{box-shadow:0 -0.308rem 1.231rem rgba(0,0,0,0.06)}
+.sgroup[data-sg="actions"]{padding:0.462rem 1.077rem 0.769rem;margin-left:-0.923rem;margin-right:-0.923rem;margin-bottom:0}
+body.light .sgroup[data-sg="actions"]{}
 #side.fullscreen .sgroup[data-sg="actions"]{padding-left:1.846rem;padding-right:1.846rem;margin-left:-1.692rem;margin-right:-1.692rem}
 body.light .comment-card,body.light #child_form,body.light #comment_editor_container{background:var(--panel)!important}
 
@@ -303,7 +300,7 @@ button:hover ui-icon[name="trash"],
 #s_comment.on{background:var(--accent);color:#fff;border-color:var(--accent)}
 @keyframes spin{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}
 .toggle-arrow.spinning{display:inline-block;animation:spin 0.8s linear infinite}
-#side.fullscreen .sgroup[data-sg="actions"]{bottom:0 !important;margin-bottom:0 !important;padding-bottom:1.231rem !important}
+#side.fullscreen .sgroup[data-sg="actions"]{margin-bottom:0 !important;padding-bottom:1.231rem !important}
 #s_ctx{font-size:0.923rem;color:var(--muted);display:flex;gap:0.462rem;flex-wrap:wrap}
 #s_ctx a{color:var(--accent);cursor:pointer;text-decoration:none}
 #s_ctx a:hover{text-decoration:underline}

@@ -50,7 +50,7 @@
       else if(lab&&sa>0)lab.innerHTML='Σ<ui-icon name="clock"></ui-icon> '+hh(ah);});
   }
   async function renderBoard(){
-    const caps = (global.api && global.api.capabilities) || {};
+    const caps = (typeof api !== 'undefined' && api.capabilities) || {};
     if (caps.sprints === false && boardGroup === 'sprint') {
       boardGroup = 'state';
     }

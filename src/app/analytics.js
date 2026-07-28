@@ -2791,7 +2791,7 @@
 
   // --- 8. Sprint Velocity View ---
   async function renderVelocity(container, items) {
-    if (global.api && global.api.capabilities && global.api.capabilities.sprints === false) {
+    if (typeof api !== 'undefined' && api.capabilities && api.capabilities.sprints === false) {
       container.innerHTML = `
         <div class="analytics-header">
           <h2>${L('analytics.velocity.title', 'Historical Sprint Velocity')}</h2>

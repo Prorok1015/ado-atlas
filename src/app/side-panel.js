@@ -678,7 +678,7 @@ async function openItem(id){
   const refNames = new Set(fields.map(f => f.referenceName));
 
   // Determine which groups exist
-  const caps = (global.api && global.api.capabilities) || {};
+  const caps = (typeof api !== 'undefined' && api.capabilities) || {};
   const hasDesc = refNames.has("System.Description") || refNames.has("Microsoft.VSTS.TCM.ReproSteps");
   const hasAc = refNames.has("Microsoft.VSTS.Common.AcceptanceCriteria");
   const hasArea = (caps.areas !== false) && refNames.has("System.AreaPath");
@@ -1216,16 +1216,16 @@ async function openItem(id){
         }
 
         if (activeLazyGroups.includes('desc') && App.state.descEditor) {
-          App.state.descEditor.value = fullD.desc || '';
-          App.state.descEditor.togglePreview(true);
           App.state.orig.desc = fullD.desc;
+          App.state.descEditor.set(fullD.desc || '', true);
+          App.state.descEditor.togglePreview(true);
           App.state.orig._loaded_desc = true;
           if ($('editor_desc_container')) $('editor_desc_container').classList.remove('loading-skeleton');
         }
         if (activeLazyGroups.includes('ac') && App.state.acEditor) {
-          App.state.acEditor.value = fullD.ac || '';
-          App.state.acEditor.togglePreview(true);
           App.state.orig.ac = fullD.ac;
+          App.state.acEditor.set(fullD.ac || '', true);
+          App.state.acEditor.togglePreview(true);
           App.state.orig.has_ac = fullD.has_ac;
           App.state.orig._loaded_ac = true;
           if ($('editor_ac_container')) {

@@ -17,8 +17,8 @@ function descRenderOpts(){return {workItemBase:descBase};}
 // switch so memory doesn't grow without bound.
 const attBlobs=new Map();
 function isAdoAttachmentUrl(u){
-  if (global.api && typeof global.api.isAttachmentUrl === 'function') {
-    return global.api.isAttachmentUrl(u);
+  if (typeof api !== 'undefined' && typeof api.isAttachmentUrl === 'function') {
+    return api.isAttachmentUrl(u);
   }
   return /^https:\/\/[^/]+\/.+(?:\/_apis\/wit\/attachments\/|\bfileName=)/.test(u||'');
 }

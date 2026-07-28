@@ -385,8 +385,8 @@ class MarkdownEditor {
     let html = mdToHtml(this.textarea.value, descRenderOpts());
     // Replace src of ADO attachment URLs with a placeholder BEFORE setting innerHTML
     // to prevent the browser from firing unauthenticated requests (→ 401/500 redirect).
-    const attRegex = (global.api && typeof global.api.getAttachmentImgSrcRegex === 'function')
-      ? global.api.getAttachmentImgSrcRegex()
+    const attRegex = (typeof api !== 'undefined' && typeof api.getAttachmentImgSrcRegex === 'function')
+      ? api.getAttachmentImgSrcRegex()
       : /(<img\s[^>]*?)src="(https:\/\/[^"]+\/_apis\/wit\/attachments\/[^"]+)"/gi;
     html = html.replace(
       attRegex,
