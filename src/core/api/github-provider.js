@@ -522,10 +522,7 @@
     },
 
     async states() {
-      return [
-        { id: 'open', name: 'Open', type: 'inprogress', color: '#2da44e' },
-        { id: 'closed', name: 'Closed', type: 'completed', color: '#8250df' },
-      ];
+      return ['Open', 'Closed'];
     },
 
     async iterations() {
@@ -557,11 +554,7 @@
       const repo = _config.repo;
       if (!owner || !repo) return [];
       const data = await restRequest(`/repos/${owner}/${repo}/assignees`);
-      return (data || []).map(u => ({
-        id: u.login,
-        displayName: u.login,
-        email: u.login,
-      }));
+      return (data || []).map(u => u.login);
     },
 
     async tags() {

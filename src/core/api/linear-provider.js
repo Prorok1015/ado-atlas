@@ -624,7 +624,8 @@
         }
       `;
       const data = await graphqlRequest(q);
-      return (data.workflowStates && data.workflowStates.nodes) || [];
+      const nodes = (data.workflowStates && data.workflowStates.nodes) || [];
+      return nodes.map(s => s.name);
     },
 
     async iterations() {
@@ -686,11 +687,7 @@
       `;
       const data = await graphqlRequest(q);
       const nodes = (data.users && data.users.nodes) || [];
-      return nodes.map(u => ({
-        id: u.id,
-        displayName: u.name,
-        email: u.email,
-      }));
+      return nodes.map(u => u.name);
     },
 
     async tags() {
