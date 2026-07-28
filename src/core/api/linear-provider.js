@@ -729,7 +729,12 @@
     },
 
     async getWorkItemTypeFields(wtype) {
-      return [];
+      const f = this.FIELD_REGISTRY || (typeof window !== 'undefined' && window.FIELD_REGISTRY) || {};
+      return Object.values(f).map(val => ({
+        referenceName: val.ref,
+        name: val.name,
+        type: val.type
+      }));
     },
 
     async history(id) {
