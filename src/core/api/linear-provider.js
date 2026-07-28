@@ -730,7 +730,8 @@
 
     async getWorkItemTypeFields(wtype) {
       const f = this.FIELD_REGISTRY || (typeof window !== 'undefined' && window.FIELD_REGISTRY) || {};
-      return Object.values(f).map(val => ({
+      const supportedKeys = ['id', 'type', 'title', 'state', 'assigned', 'priority', 'iteration', 'area', 'tags', 'desc', 'parent', 'estimate', 'start', 'due'];
+      return supportedKeys.map(k => f[k]).filter(Boolean).map(val => ({
         referenceName: val.ref,
         name: val.name,
         type: val.type
