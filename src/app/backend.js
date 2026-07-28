@@ -27,7 +27,6 @@
   let _activeId = null;
 
   const Backend = {
-    // Register a provider. The first registered becomes active by default.
     register(provider) {
       const id = provider && provider.meta && provider.meta.id;
       if (!id) { console.warn('App.backend.register: provider has no meta.id', provider); return provider; }
@@ -40,7 +39,7 @@
     get active() { return _activeId ? _providers[_activeId] : null; },
     get activeId() { return _activeId; },
     setActive(id, options = {}) {
-      if (!_providers[id]) return false;
+      if (id !== null && !_providers[id]) return false;
       const changed = (_activeId !== id);
       _activeId = id;
 
@@ -107,6 +106,10 @@
     // for a node object or state string via the active tracker backend's schema metadata with keyword fallback.
     getStateCategory(arg) {
       if (!arg) return null;
+      const active = Backend.active;
+      if (active && typeof active.getStateCategory === 'function') {
+        return active.getStateCategory(arg);
+      }
       if (typeof arg === 'object') {
         if (arg.stateCategory) {
           const lowerCat = String(arg.stateCategory).toLowerCase();
@@ -133,19 +136,52 @@
   };
   App.backend = Backend;
 
-  // ---- Azure DevOps provider descriptor -------------------------------------------------
-  // The existing global `api` (assembled in src/core/api/facade.js) already provides every
-  // Provider method. Here we only bolt on the meta/capability/vocabulary/connection/field
-  // descriptors so `api` is a complete Provider. Guarded (`if (!api.x)`) so this is purely
-  // additive and safe to load once.
-  const adoProvider = global.AdoProvider || global.api || {
-    meta: { id: 'ado', label: 'Azure DevOps' },
-  };
+  // ---- Register pre-loaded providers ----
+  if (global.AdoProvider && global.AdoProvider.meta) Backend.register(global.AdoProvider);
+  if (global.LinearProvider) Backend.register(global.LinearProvider);
+  if (global.GitHubProvider) Backend.register(global.GitHubProvider);
 
-  if (global.api && global.AdoProvider) {
-    Object.assign(global.api, global.AdoProvider);
-  }
+  // ---- Dynamic Proxy Facade for global.api ----
+  const apiProxy = new Proxy({}, {
+    get(target, prop) {
+      if (prop === '_isProxy') return true;
+      const active = Backend.active;
+      if (!active) {
+        throw new Error(`[App.backend] API property/method "${String(prop)}" accessed, but no active tracker backend provider is set.`);
+      }
+      if (prop in active) {
+        const val = active[prop];
+        return typeof val === 'function' ? val.bind(active) : val;
+      }
+      return undefined;
+    },
+    set(target, prop, value) {
+      const active = Backend.active;
+      if (!active) {
+        throw new Error(`[App.backend] Cannot set API property "${String(prop)}": no active tracker backend provider is set.`);
+      }
+      active[prop] = value;
+      return true;
+    },
+    has(target, prop) {
+      const active = Backend.active;
+      return active ? (prop in active) : false;
+    },
+    ownKeys() {
+      const active = Backend.active;
+      return active ? Reflect.ownKeys(active) : [];
+    },
+    getOwnPropertyDescriptor(target, prop) {
+      const active = Backend.active;
+      if (!active || !(prop in active)) return undefined;
+      return {
+        enumerable: true,
+        configurable: true,
+        writable: true,
+        value: typeof active[prop] === 'function' ? active[prop].bind(active) : active[prop]
+      };
+    }
+  });
 
-  Backend.register(adoProvider);
-  Backend.setActive('ado');
+  global.api = apiProxy;
 })(typeof globalThis !== 'undefined' ? globalThis : window);

@@ -232,7 +232,7 @@
     throw new Error('ADO OAuth API is not loaded.');
   }
 
-  const AdoProvider = {
+  const AdoProvider = Object.assign(global.AdoProvider || {}, {
     meta: {
       id: 'ado',
       label: 'Azure DevOps',
@@ -276,11 +276,64 @@
       const fn = (typeof clearConfig === 'function') ? clearConfig : (global.clearConfig || null);
       if (typeof fn === 'function' && fn !== AdoProvider.clearConfig) return await fn();
     },
+    async getRelations(ids) {
+      if (!ids || !ids.length) return {};
+      const nids = ids.map(id => nid(id));
+      const pUrl = (typeof projUrl === 'function') ? await projUrl() : '';
+      const reqFn = (typeof req === 'function') ? req : global.req;
+      if (!reqFn) return {};
+      const rawItems = (await reqFn("GET", `${pUrl}/_apis/wit/workitems?ids=${nids.join(",")}&$expand=relations&api-version=7.1`)).value || [];
+      const map = {};
+      for (const item of rawItems) {
+        map[String(item.id)] = item.relations || [];
+      }
+      return map;
+    },
+    async buildParentRelation(parentId) {
+      if (parentId == null || parentId === '') return null;
+      const pUrl = (typeof projUrl === 'function') ? await projUrl() : '';
+      return { rel: "System.LinkTypes.Hierarchy-Reverse", url: `${pUrl}/_apis/wit/workitems/${nid(parentId)}` };
+    },
+    formatBatchPatch(id, patchOps) {
+      const targetNid = nid(id);
+      return {
+        method: 'PATCH',
+        uri: `/_apis/wit/workitems/${targetNid}?api-version=7.1`,
+        headers: { 'Content-Type': 'application/json-patch+json' },
+        body: patchOps,
+        id: id
+      };
+    },
+    getStateCategory(arg) {
+      if (!arg) return null;
+      let s = '';
+      if (typeof arg === 'object') {
+        s = arg.stateCategory || arg.state || '';
+      } else {
+        s = String(arg);
+      }
+      s = String(s).trim().toLowerCase();
+      if (!s) return null;
+      const cats = (typeof globalThis !== 'undefined' ? globalThis : window).stateCategories || {};
+      const mapped = cats[s] || s;
+      const target = String(mapped).toLowerCase();
+      if (target.includes('complete') || target.includes('done') || target.includes('closed') || target.includes('resolved') || target.includes('finish') || target.includes('готово') || target.includes('закрыто') || target.includes('решено') || target.includes('выполнено')) return 'completed';
+      if (target.includes('progress') || target.includes('active') || target.includes('doing') || target.includes('wip') || target.includes('работе')) return 'inprogress';
+      if (target.includes('propos') || target.includes('new') || target.includes('todo') || target.includes('to do') || target.includes('backlog') || target.includes('новая') || target.includes('новое')) return 'proposed';
+      if (target.includes('remov') || target.includes('cut') || target.includes('cancel') || target.includes('отменено') || target.includes('удалено')) return 'removed';
+      return null;
+    },
+    isAttachmentUrl(url) {
+      return /^https:\/\/[^/]+\/.+(?:\/_apis\/wit\/attachments\/|\bfileName=)/.test(url || '');
+    },
+    getAttachmentImgSrcRegex() {
+      return /(<img\s[^>]*?)src="(https:\/\/[^"]+\/_apis\/wit\/attachments\/[^"]+)"/gi;
+    },
     compileFilter(ir, fieldsMap) {
       return WiqlBackend.generate(ir, fieldsMap);
     },
     WiqlBackend
-  };
+  });
 
   global.AdoProvider = AdoProvider;
 

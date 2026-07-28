@@ -647,7 +647,10 @@ async function openItem(id){
   renderSidebarHeader(d);
 
   renderItemContext(d);
-  $('s_link').href=d.url;$('s_title').value=d.title;assignedEditor.set(d.assigned||'',/*silent*/true);
+  const pLabel = (api.meta && api.meta.label) || 'tracker';
+  if ($('s_link')) { $('s_link').href=d.url; $('s_link').title = `Open in ${pLabel}`; }
+  if ($('s_copy_link')) { $('s_copy_link').title = `Copy link to ${pLabel}`; }
+  $('s_title').value=d.title;assignedEditor.set(d.assigned||'',/*silent*/true);
   descBase=(d.url||'').replace(/\/\d+$/,'');     // e.g. ".../_workitems/edit" for #N autolinks in the preview
   
   // ── Fetch the fields definition and dynamically generate layout ──
@@ -675,12 +678,13 @@ async function openItem(id){
   const refNames = new Set(fields.map(f => f.referenceName));
 
   // Determine which groups exist
+  const caps = (global.api && global.api.capabilities) || {};
   const hasDesc = refNames.has("System.Description") || refNames.has("Microsoft.VSTS.TCM.ReproSteps");
   const hasAc = refNames.has("Microsoft.VSTS.Common.AcceptanceCriteria");
-  const hasArea = refNames.has("System.AreaPath");
+  const hasArea = (caps.areas !== false) && refNames.has("System.AreaPath");
   const hasActivity = refNames.has("Microsoft.VSTS.Common.Activity");
   
-  const hasStoryPoints = refNames.has("Microsoft.VSTS.Scheduling.StoryPoints");
+  const hasStoryPoints = (caps.points !== false) && refNames.has("Microsoft.VSTS.Scheduling.StoryPoints");
   const hasRemaining = refNames.has("Microsoft.VSTS.Scheduling.RemainingWork");
   const hasCompleted = refNames.has("Microsoft.VSTS.Scheduling.CompletedWork");
 

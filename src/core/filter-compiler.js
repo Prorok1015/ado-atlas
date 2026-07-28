@@ -303,17 +303,15 @@
       if (!ast || !ast.where) return [];
       const { ir, fieldsMap } = this.toIR(ast, fields);
 
+      const g = typeof globalThis !== 'undefined' ? globalThis : (typeof window !== 'undefined' ? window : global);
       let provider = null;
-      if (typeof target === 'object' && target) {
+
+      if (target && typeof target === 'object') {
         provider = target;
       } else if (typeof target === 'string' && target) {
-        const bg = typeof global !== 'undefined' && global.App && global.App.backend ? global.App.backend : (typeof window !== 'undefined' && window.App && window.App.backend ? window.App.backend : null);
-        if (bg) provider = bg.get(target);
-      }
-
-      if (!provider) {
-        const bg = typeof global !== 'undefined' && global.App && global.App.backend ? global.App.backend : (typeof window !== 'undefined' && window.App && window.App.backend ? window.App.backend : null);
-        if (bg) provider = bg.active;
+        if (g.App && g.App.backend) provider = g.App.backend.get(target);
+      } else {
+        provider = g.api;
       }
 
       if (provider && typeof provider.compileFilter === 'function') {

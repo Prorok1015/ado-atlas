@@ -269,6 +269,32 @@ test("export: exports only selected items if bulk selection is not empty", () =>
   assert.ok(lastStatus.includes("exported 1"));
 });
 
+test('api proxy delegates to active provider and throws when no provider active', async () => {
+  require(path.resolve(__dirname, "../src/app/backend.js"));
+  const mockProvider = {
+    meta: { id: 'mock' },
+    roots: () => ['item1']
+  };
+  App.backend.register(mockProvider);
+  App.backend.setActive('mock');
+
+  assert.strictEqual(typeof global.api.roots, 'function');
+  assert.strictEqual(global.api.meta.id, 'mock');
+  assert.deepStrictEqual(global.api.roots(), ['item1']);
+
+  const prevActiveId = App.backend.activeId;
+  App.backend.setActive(null, { save: false, clearCache: false });
+  let threw = false;
+  try {
+    const _ = global.api.roots;
+  } catch (e) {
+    threw = true;
+    assert.ok(e.message.includes('accessed, but no active tracker backend provider is set'));
+  }
+  assert.strictEqual(threw, true);
+  App.backend.setActive(prevActiveId, { save: false, clearCache: false });
+});
+
 
 (async () => {
   for (const { name, fn } of queued) {

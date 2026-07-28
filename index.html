@@ -80,7 +80,7 @@
           <option value="es">Español</option>
           <option value="de">Deutsch</option>
         </select></div>
-      <div class="mrow"><span class="ml"><span data-i18n="settings.autoRefresh">Auto-refresh</span><span class="logic-hint" data-i18n-tooltip="help.autoRefresh" data-tooltip-html="<b>Auto-Refresh</b><br/>Set the interval for automatic background updates from Azure DevOps, or turn it off."><ui-icon name="help"></ui-icon></span></span>
+      <div class="mrow"><span class="ml"><span data-i18n="settings.autoRefresh">Auto-refresh</span><span class="logic-hint" data-i18n-tooltip="help.autoRefresh" data-tooltip-html="<b>Auto-Refresh</b><br/>Set the interval for automatic background updates from the tracker, or turn it off."><ui-icon name="help"></ui-icon></span></span>
         <select id="f_auto" data-i18n-title="settings.autoRefresh.title" title="auto-refresh interval"><option value="0" data-i18n="settings.autoRefresh.off">off</option><option value="60" data-i18n="settings.dur.1min">1 min</option><option value="300" data-i18n="settings.dur.5min">5 min</option><option value="900" data-i18n="settings.dur.15min">15 min</option></select></div>
       <div class="mrow"><span class="ml"><span data-i18n="settings.timezone">Timezone</span><span class="logic-hint" data-i18n-tooltip="help.timezone" data-tooltip-html="<b>Timezone Config</b><br/>Configure the timezone used for active-time calculations and work-hours constraints."><ui-icon name="help"></ui-icon></span></span>
         <select id="f_tz" data-i18n-title="settings.timezone.title" title="timezone for work-hours / active-time"></select></div>
@@ -250,8 +250,8 @@
       <button class="btn icon" id="s_desc_attach" data-i18n-title="side.attach.title" title="attach a file (or paste / drop into the description)"><ui-icon name="paperclip"></ui-icon></button>
       <button class="btn icon" id="s_customize" data-i18n-title="side.customize.title" title="customize this panel (reorder / show-hide fields)"><ui-icon name="settings"></ui-icon></button>
       <div class="split-btn" id="s_link_split">
-        <button class="btn icon" id="s_copy_link" data-i18n-title="side.copyLink.title" title="Copy link to Azure DevOps"><ui-icon name="link"></ui-icon></button>
-        <a class="btn icon" id="s_link" target="_blank" data-i18n-title="side.openAdo.title" title="open in Azure DevOps"><ui-icon name="external-link"></ui-icon></a>
+        <button class="btn icon" id="s_copy_link" data-i18n-title="side.copyLink.title" title="Copy link to tracker"><ui-icon name="link"></ui-icon></button>
+        <a class="btn icon" id="s_link" target="_blank" data-i18n-title="side.openAdo.title" title="open in tracker"><ui-icon name="external-link"></ui-icon></a>
       </div>
       <button class="btn icon" id="s_desc_full" data-i18n-title="side.fullscreen.title" title="toggle full-screen editor (Esc to exit)"><ui-icon name="maximize"></ui-icon></button>
       <button class="btn icon" id="s_follow" data-i18n-title="side.follow.title" title="Follow / Unfollow this item"><ui-icon name="star"></ui-icon></button>
@@ -846,10 +846,10 @@
 <script src="src/app/prefs.js"></script>
 <script src="src/app/cache-manager.js"></script>
 <script src="src/app/oauth-config.js"></script>
+<script src="src/app/backend.js"></script>
 <script src="src/core/api/ado-provider.js"></script>
 <script src="src/core/api/linear-provider.js"></script>
 <script src="src/core/api/github-provider.js"></script>
-<script src="src/app/backend.js"></script>
 <script src="src/app/undo.js"></script>
 <script src="src/app/sprint-utils.js"></script>
 <script src="src/app/export.js"></script>

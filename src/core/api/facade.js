@@ -2,7 +2,9 @@
 // Bare shared scope: loaded in order (core→…→facade) as classic <script> (index.html)
 // AND via background.js importScripts. The api.* facade is assembled last in facade.js.
 // ---------- exported facade (everything app.js needs) ----------
-(typeof window !== "undefined" ? window : self).api = {
+const scope = typeof window !== "undefined" ? window : (typeof globalThis !== "undefined" ? globalThis : self);
+
+const adoMethods = {
   batchUpdate,
   // config
   getConfig, setConfig, clearConfig,
@@ -10,7 +12,6 @@
   oauthSignIn, signOut, oauthRedirectUri,
   // setup picker (org / project discovery)
   orgs, projects,
-  // primitives
   // primitives
   me, iterations, areas, states, workItemTypes, getWorkItemTypeFields, getDescriptionFieldForType, createSprint, updateSprintDates, assignees: getAssignees, tags, browserUrl,
   // work-hours config (active-time window)
@@ -40,8 +41,12 @@
   isCoreField,
 };
 
+scope.AdoProvider = Object.assign(scope.AdoProvider || {}, adoMethods);
+scope.FIELD_REGISTRY = FIELD_REGISTRY;
+scope.api = scope.api || adoMethods;
+
 (function () {
-  const A = (typeof window !== "undefined" ? window : self).api;
+  const A = scope.AdoProvider;
   if (!A || typeof AdoLib === "undefined") return;
   const nid = AdoLib.gidNative;
   const ID_POS = {   // arg positions that are work-item ids
@@ -53,6 +58,6 @@
   };
   for (const name in ID_POS) { const orig = A[name], pos = ID_POS[name]; if (typeof orig!=="function") continue;
     A[name] = function (...a){ for (const p of pos) if (a[p]!=null) a[p]=nid(a[p]); return orig.apply(this,a); }; }
-  for (const name of ["deps","parents","childCounts","times"]) { const orig=A[name]; if (typeof orig!=="function") continue;
+  for (const name of ["deps","parents","childCounts","times","getRelations"]) { const orig=A[name]; if (typeof orig!=="function") continue;
     A[name] = function (ids,...r){ return orig.call(this, Array.isArray(ids)?ids.map(nid):ids, ...r); }; }
 })();

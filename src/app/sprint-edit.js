@@ -43,6 +43,10 @@ function updatePendingSprintItems() {
 
 let sprintMode='create',sprintEditPath=null,sprintRangePicker=null;
 function showSprintModal(){                        // create a new sprint
+  if (global.api && global.api.capabilities && global.api.capabilities.sprints === false) {
+    if (window.customAlert) window.customAlert('Sprints are not supported by the active tracker backend.', 'Sprint');
+    return;
+  }
   sprintMode='create';sprintEditPath=null;
   $('sprint-title').textContent='New sprint';
   $('sprint-err').textContent='';

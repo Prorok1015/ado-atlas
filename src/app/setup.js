@@ -414,7 +414,7 @@
         if(App.backend){
           App.backend.setActive('linear');
         }
-        const me=await window.LinearProvider.me();
+        const me=await api.me();
         currentUser=(me&&(me.name||me.email))||'Linear User';
         projectName=team||'Linear';
         hideSetup();
@@ -466,7 +466,7 @@
         if (App.backend) {
           App.backend.setActive('github');
         }
-        const me = await window.GitHubProvider.me();
+        const me = await api.me();
         currentUser = (me && (me.name || me.email)) || 'GitHub User';
         projectName = `${owner}/${repo}`;
         hideSetup();

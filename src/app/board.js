@@ -50,6 +50,10 @@
       else if(lab&&sa>0)lab.innerHTML='Σ<ui-icon name="clock"></ui-icon> '+hh(ah);});
   }
   async function renderBoard(){
+    const caps = (global.api && global.api.capabilities) || {};
+    if (caps.sprints === false && boardGroup === 'sprint') {
+      boardGroup = 'state';
+    }
     const token=++App.state.boardToken;
     const iters=await getIterations();
     if(token!==App.state.boardToken)return;                     // a newer renderBoard started — bail out

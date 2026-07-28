@@ -304,21 +304,11 @@ async function bulkApply(field,val){
   loadStart(`updating ${ids.length} item(s)…`);
   
   try {
-    const projConfig = await api.getConfig();
-    const orgName = projConfig.org.replace(/\/$/, "");
-    const projUrl = `https://dev.azure.com/${encodeURIComponent(orgName)}/${encodeURIComponent(projConfig.project)}`;
-    
-    // App.state.bulkSel holds GLOBAL ids ("ado:123"). The api.* facade strips those for its
-    // named methods, but req()/batchUpdate() are raw — anything hand-built here must be
-    // converted with nid() or ADO gets "/workitems/ado:123" and rejects the whole batch.
-    const nid = id => App.backend.rawNid(id);
+    const nid = id => App.backend.nid(id);
 
     let relationsMap = {};
     if (field === 'parent') {
-      const rawItems = (await api.req("GET", `${projUrl}/_apis/wit/workitems?ids=${ids.map(nid).join(",")}&$expand=relations&api-version=7.1`)).value || [];
-      for (const item of rawItems) {
-        relationsMap[String(item.id)] = item.relations || [];   // raw response is keyed by NATIVE id
-      }
+      relationsMap = await api.getRelations(ids);
     }
     
     const itemsOps = [];
@@ -414,19 +404,21 @@ async function bulkApply(field,val){
         if (String(curParent) === String(val)) continue;
         
         oldsList.push({ id, oldParent: curParent });
-        const rels = relationsMap[nid(id)] || [];
+        const rels = relationsMap[nid(id)] || relationsMap[id] || [];
         const idx = rels.findIndex(r => r.rel === "System.LinkTypes.Hierarchy-Reverse");
 
         if (idx >= 0) {
           itemOpsList.push({ op: "remove", path: `/relations/${idx}` });
         }
         if (val !== '' && val != null) {
-          itemOpsList.push({
-            op: "add",
-            path: "/relations/-",
-            // `val | 0` used to live here: on a global id it yields 0 → /workitems/0.
-            value: { rel: "System.LinkTypes.Hierarchy-Reverse", url: `${projUrl}/_apis/wit/workitems/${nid(val)}` }
-          });
+          const parentRel = await api.buildParentRelation(val);
+          if (parentRel) {
+            itemOpsList.push({
+              op: "add",
+              path: "/relations/-",
+              value: parentRel
+            });
+          }
         }
       }
 
@@ -435,21 +427,10 @@ async function bulkApply(field,val){
         if (rev != null) {
           itemOpsList.unshift({ op: "test", path: "/rev", value: rev });
         }
-        itemsOps.push({
-          method: 'PATCH',
-          uri: `/_apis/wit/workitems/${nid(id)}?api-version=7.1`,
-          headers: { 'Content-Type': 'application/json-patch+json' },
-          body: itemOpsList,
-          id: id
-        });
+        itemsOps.push(api.formatBatchPatch(id, itemOpsList));
       }
       if (itemUndoOpsList.length) {
-        undoOps.push({
-          method: 'PATCH',
-          uri: `/_apis/wit/workitems/${nid(id)}?api-version=7.1`,
-          headers: { 'Content-Type': 'application/json-patch+json' },
-          body: itemUndoOpsList
-        });
+        undoOps.push(api.formatBatchPatch(id, itemUndoOpsList));
       }
     }
     
@@ -566,35 +547,22 @@ function resolveBulkField(field) {
 async function undoParentBatch(oldsList) {
   loadStart(`undoing parent bulk update…`);
   try {
-    // Same global-id → native-id rule as bulkApply: req()/batchUpdate() are raw, so every
-    // hand-built id here goes through nid().
-    const nid = id => App.backend.rawNid(id);
+    const nid = id => App.backend.nid(id);
     const ids = oldsList.map(o => o.id);
-    const projConfig = await api.getConfig();
-    const orgName = projConfig.org.replace(/\/$/, "");
-    const projUrl = `https://dev.azure.com/${encodeURIComponent(orgName)}/${encodeURIComponent(projConfig.project)}`;
-    const rawItems = (await api.req("GET", `${projUrl}/_apis/wit/workitems?ids=${ids.map(nid).join(",")}&$expand=relations&api-version=7.1`)).value || [];
-    const relsMap = {};
-    for (const item of rawItems) {
-      relsMap[String(item.id)] = item.relations || [];   // raw response is keyed by NATIVE id
-    }
+    const relsMap = await api.getRelations(ids);
 
     const batchOps = [];
     for (const o of oldsList) {
-      const rels = relsMap[nid(o.id)] || [];
+      const rels = relsMap[nid(o.id)] || relsMap[o.id] || [];
       const idx = rels.findIndex(r => r.rel === "System.LinkTypes.Hierarchy-Reverse");
       const list = [];
       if (idx >= 0) list.push({ op: "remove", path: `/relations/${idx}` });
       if (o.oldParent !== '' && o.oldParent != null) {
-        list.push({ op: "add", path: "/relations/-", value: { rel: "System.LinkTypes.Hierarchy-Reverse", url: `${projUrl}/_apis/wit/workitems/${nid(o.oldParent)}` } });
+        const parentRel = await api.buildParentRelation(o.oldParent);
+        if (parentRel) list.push({ op: "add", path: "/relations/-", value: parentRel });
       }
       if (list.length) {
-        batchOps.push({
-          method: 'PATCH',
-          uri: `/_apis/wit/workitems/${nid(o.id)}?api-version=7.1`,
-          headers: { 'Content-Type': 'application/json-patch+json' },
-          body: list
-        });
+        batchOps.push(api.formatBatchPatch(o.id, list));
       }
     }
     if (batchOps.length) {

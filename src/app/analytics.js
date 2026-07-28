@@ -2791,6 +2791,16 @@
 
   // --- 8. Sprint Velocity View ---
   async function renderVelocity(container, items) {
+    if (global.api && global.api.capabilities && global.api.capabilities.sprints === false) {
+      container.innerHTML = `
+        <div class="analytics-header">
+          <h2>${L('analytics.velocity.title', 'Historical Sprint Velocity')}</h2>
+          <p class="analytics-desc">${L('analytics.velocity.desc', 'Compare committed vs delivered work items and story points across recent sprints.')}</p>
+        </div>
+        <div class="analytics-empty-section">Sprints are not supported by the active tracker backend.</div>
+      `;
+      return;
+    }
     let sprints = [];
     try {
       if (typeof getIterations === 'function') {

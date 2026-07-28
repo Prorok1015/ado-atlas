@@ -344,12 +344,50 @@ Output: {}
 Query: "\${query}"
 Output:`;
 
+  function getSelectFieldsPrompt() {
+    const label = (global.api && global.api.meta && global.api.meta.label) || 'work item';
+    return `<system>
+You are a field classifier for ${label} search.
+Analyze the user query and output a comma-separated list of ONLY the field IDs from the list below that are constrained by the query.
+</system>
+
+<fields>
+\${fields_list}
+</fields>
+
+<rules>
+1. Output ONLY a comma-separated list of field IDs (e.g., "type, state, assigned").
+2. Do NOT output any explanation, notes, or markdown formatting.
+3. Select ONLY fields explicitly mentioned or logically restricted.
+4. CRITICAL: Do NOT select "title", "desc", "tags", or "state" unless they are explicitly requested or implied by values.
+</rules>`;
+  }
+
+  function getMatchDatesPrompt() {
+    const label = (global.api && global.api.meta && global.api.meta.label) || 'work item';
+    return `<system>
+You are a date extraction assistant for ${label} search.
+Analyze the user query and extract any date constraints or ranges for the specified date fields.
+Map relative time frames to standardized macros:
+- "today" -> "@today"
+- "yesterday" -> "@today-1"
+- "last week" / "past week" -> "@today-7...@today"
+- "last 2 weeks" / "past 14 days" -> "@today-14...@today"
+- "this month" -> "@today-30...@today"
+- "last month" -> "@today-60...@today-30"
+- "this year" -> "@today-365...@today"
+- "since X" (e.g. "since yesterday") -> "@today-1..." (use "..." for open-ended start range)
+- "before X" (e.g. "before 3 days ago") -> "...@today-3" (use "..." for open-ended end range)
+- Specific ISO dates (e.g., "2026-06-25") -> "2026-06-25"
+</system>`;
+  }
+
   global.SEARCH_SYSTEM_PROMPT_TEMPLATE = SEARCH_SYSTEM_PROMPT_TEMPLATE;
-  global.SEARCH_SELECT_FIELDS_PROMPT = SEARCH_SELECT_FIELDS_PROMPT;
+  Object.defineProperty(global, 'SEARCH_SELECT_FIELDS_PROMPT', { get: getSelectFieldsPrompt, configurable: true, enumerable: true });
   global.SEARCH_DIRECT_JSON_PROMPT = SEARCH_DIRECT_JSON_PROMPT;
   global.SEARCH_ENRICH_INTENT_PROMPT = SEARCH_ENRICH_INTENT_PROMPT;
   global.SEARCH_COMPILE_JSON_PROMPT = SEARCH_COMPILE_JSON_PROMPT;
   global.SEARCH_MATCH_TAGS_PROMPT = SEARCH_MATCH_TAGS_PROMPT;
   global.SEARCH_MATCH_ASSIGNEES_PROMPT = SEARCH_MATCH_ASSIGNEES_PROMPT;
-  global.SEARCH_MATCH_DATES_PROMPT = SEARCH_MATCH_DATES_PROMPT;
+  Object.defineProperty(global, 'SEARCH_MATCH_DATES_PROMPT', { get: getMatchDatesPrompt, configurable: true, enumerable: true });
 })(typeof globalThis !== 'undefined' ? globalThis : window);

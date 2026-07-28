@@ -252,6 +252,24 @@
       tag: 'label',
     },
 
+    getStateCategory(arg) {
+      if (!arg) return null;
+      let s = '';
+      if (typeof arg === 'object') s = arg.stateCategory || arg.state || '';
+      else s = String(arg);
+      s = String(s).trim().toLowerCase();
+      if (!s) return null;
+      if (s === 'open' || s === 'opened') return 'proposed';
+      if (s === 'closed' || s === 'completed') return 'completed';
+      return s;
+    },
+    isAttachmentUrl(url) {
+      return /^https:\/\/(?:user-images\.githubusercontent\.com|github\.com\/user-attachments\/)/.test(url || '');
+    },
+    getAttachmentImgSrcRegex() {
+      return /(<img\s[^>]*?)src="(https:\/\/(?:user-images\.githubusercontent\.com|github\.com\/user-attachments\/)[^"]+)"/gi;
+    },
+
     connectionSchema: [
       { key: 'authMode', type: 'enum', options: ['token', 'oauth'], label: 'Auth Mode', required: true },
       { key: 'token', type: 'string', label: 'Personal Access Token', secret: true, required: false },
@@ -557,6 +575,49 @@
     browserUrl(id) {
       const { owner, repo, number } = parsePath(id);
       return `https://github.com/${owner}/${repo}/issues/${number}`;
+    },
+
+    async comments(id) {
+      const { owner, repo, number } = parsePath(id);
+      if (!owner || !repo || !number) return [];
+      try {
+        const data = await restRequest(`/repos/${owner}/${repo}/issues/${number}/comments`);
+        return (data || []).map(c => ({
+          id: c.id,
+          text: c.body || '',
+          author: c.user ? c.user.login : 'Unknown',
+          created: c.created_at,
+          updated: c.updated_at
+        }));
+      } catch (_) { return []; }
+    },
+
+    async getWorkItemTypeFields(wtype) {
+      return [];
+    },
+
+    async history(id) {
+      return [];
+    },
+
+    async workItemTypes() {
+      return [{ name: 'Issue' }, { name: 'PullRequest' }];
+    },
+
+    async getDescriptionFieldForType(wtype) {
+      return 'body';
+    },
+
+    FIELD_REGISTRY: (typeof globalThis !== 'undefined' && globalThis.FIELD_REGISTRY) || (typeof window !== 'undefined' && window.FIELD_REGISTRY) || {},
+
+    setWorkHours(s, e) {
+      if (typeof setWorkHours === 'function') return setWorkHours(s, e);
+      return { start: 9, end: 17 };
+    },
+
+    getWorkHours() {
+      if (typeof getWorkHours === 'function') return getWorkHours();
+      return { start: 9, end: 17 };
     },
   };
 

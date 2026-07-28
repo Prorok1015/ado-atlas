@@ -108,7 +108,8 @@ window.addEventListener('DOMContentLoaded',async()=>{
   if (!savedBackendId && typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
     savedBackendId = await new Promise(r => chrome.storage.local.get(['active_backend_provider'], res => r(res && res.active_backend_provider)));
   }
-  if (savedBackendId && App.backend && App.backend.get(savedBackendId)) {
+  savedBackendId = savedBackendId || 'ado';
+  if (App.backend && App.backend.get(savedBackendId)) {
     App.backend.setActive(savedBackendId, { save: false, clearCache: false });
   }
 
@@ -128,8 +129,7 @@ window.addEventListener('DOMContentLoaded',async()=>{
   if (window.EntitlementManager) await window.EntitlementManager.init();
   wirePremiumPlaceholders();
 
-  const activeProvider = App.backend ? App.backend.active : null;
-  const cfg = (activeProvider && typeof activeProvider.getConfig === 'function') ? await activeProvider.getConfig() : await api.getConfig();
+  const cfg = await api.getConfig();
   const activeId = App.backend ? App.backend.activeId : 'ado';
 
   let hasAuth = false;
@@ -148,7 +148,7 @@ window.addEventListener('DOMContentLoaded',async()=>{
   // Validate the stored credentials before showing the UI: a stale token would
   // otherwise surface as a wall of 401s after the first refresh.
   try{
-    const meRes = (activeProvider && typeof activeProvider.me === 'function') ? await activeProvider.me() : await api.me();
+    const meRes = await api.me();
     currentUser = (typeof meRes === 'object' ? (meRes.name || meRes.email) : meRes) || 'User';
   }catch(e){App.setup.showSetup(false);$('setup-err').textContent='Stored credentials are invalid: '+e.message;return;}
   initialBoot(false);

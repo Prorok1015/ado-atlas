@@ -292,6 +292,26 @@
       tag: 'label',
     },
 
+    getStateCategory(arg) {
+      if (!arg) return null;
+      let s = '';
+      if (typeof arg === 'object') s = arg.stateCategory || arg.state || '';
+      else s = String(arg);
+      s = String(s).trim().toLowerCase();
+      if (!s) return null;
+      if (s === 'backlog' || s === 'unstarted' || s === 'triage') return 'proposed';
+      if (s === 'started' || s === 'in_progress' || s === 'in progress') return 'inprogress';
+      if (s === 'completed' || s === 'done') return 'completed';
+      if (s === 'canceled' || s === 'cancelled') return 'removed';
+      return s;
+    },
+    isAttachmentUrl(url) {
+      return /^https:\/\/(?:uploads\.linear\.app|user-uploads\.linear\.app)/.test(url || '');
+    },
+    getAttachmentImgSrcRegex() {
+      return /(<img\s[^>]*?)src="(https:\/\/(?:uploads\.linear\.app|user-uploads\.linear\.app)[^"]+)"/gi;
+    },
+
     connectionSchema: [
       { key: 'authMode', type: 'enum', options: ['api_key', 'oauth'], label: 'Auth Mode', required: true },
       { key: 'apiKey', type: 'string', label: 'Personal API Key', secret: true, required: false },
@@ -693,6 +713,38 @@
     browserUrl(id) {
       const nativeId = nid(id);
       return `https://linear.app/issue/${nativeId}`;
+    },
+
+    async comments(id) {
+      return [];
+    },
+
+    async getWorkItemTypeFields(wtype) {
+      return [];
+    },
+
+    async history(id) {
+      return [];
+    },
+
+    async workItemTypes() {
+      return [{ name: 'Issue' }];
+    },
+
+    async getDescriptionFieldForType(wtype) {
+      return 'description';
+    },
+
+    FIELD_REGISTRY: (typeof globalThis !== 'undefined' && globalThis.FIELD_REGISTRY) || (typeof window !== 'undefined' && window.FIELD_REGISTRY) || {},
+
+    setWorkHours(s, e) {
+      if (typeof setWorkHours === 'function') return setWorkHours(s, e);
+      return { start: 9, end: 17 };
+    },
+
+    getWorkHours() {
+      if (typeof getWorkHours === 'function') return getWorkHours();
+      return { start: 9, end: 17 };
     },
   };
 
