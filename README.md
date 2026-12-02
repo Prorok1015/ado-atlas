@@ -25,9 +25,9 @@ project, and a Personal Access Token on first run.
 Click the toolbar icon → a new tab opens. The setup overlay offers two ways to
 authenticate (pick the tab at the top):
 
-- **Microsoft sign-in** *(Entra ID OAuth)* — one click, no token to copy, and it
-  refreshes automatically. Requires a one-time Entra app registration — see
-  [OAUTH-SETUP.md](content/OAUTH-SETUP.md).
+- **Microsoft sign-in** *(Entra ID OAuth)* — one click, no token to copy, work/school
+  accounts only. The sign-in lasts about a day, then the app asks you to sign in
+  again. App registration settings: [OAUTH-SETUP.md](content/OAUTH-SETUP.md).
 - **Token** *(PAT)* — paste a Personal Access Token; zero external setup.
 
 Either way you then pick an **Organization** and **Project**.

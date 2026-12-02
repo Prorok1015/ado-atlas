@@ -64,7 +64,7 @@ a.adolink{color:var(--accent);font-size:0.923rem;text-decoration:none}
 }
 
 /* ---- Board "by State" columns popover ---- */
-#boardcolspanel{position:absolute;top:calc(100% + 0.462rem);left:0;right:auto;background:var(--panel);border:1px solid var(--line);border-radius:0.615rem;padding:0.462rem;display:flex;flex-direction:column;gap:0.308rem;min-width:15rem;max-width:calc(100vw - 1.5rem);max-height:70vh;box-sizing:border-box;box-shadow:0 0.462rem 1.692rem rgba(0,0,0,.4)}
+#boardcolspanel{position:absolute;top:calc(100% + 0.462rem);left:0;right:auto;background:var(--panel);border:1px solid var(--line);border-radius:0.615rem;padding:0.462rem;display:flex;flex-direction:column;gap:0.308rem;width:max-content;min-width:240px;max-width:min(380px,calc(100vw - 1.5rem));max-height:70vh;box-sizing:border-box;box-shadow:0 0.462rem 1.692rem rgba(0,0,0,.4)}
 #boardcolspanel .bcols-head{color:var(--muted);font-size:0.769rem;text-transform:uppercase;padding:0.231rem 0.462rem}
 #boardcols_list{display:flex;flex-direction:column;gap:2px;overflow-y:auto}
 .bcols-row{display:flex;align-items:center;gap:0.462rem;padding:0.231rem 0.308rem;border-radius:0.385rem;border:1px solid transparent}
@@ -73,7 +73,11 @@ a.adolink{color:var(--accent);font-size:0.923rem;text-decoration:none}
 .bcols-row.dropover{border-color:var(--accent)}
 .bcols-row .grip{cursor:grab;color:var(--muted);user-select:none;padding:0 2px}
 .bcols-row label{flex:1;display:flex;align-items:center;gap:0.462rem;cursor:pointer;min-width:0}
-.bcols-row label .sbadge{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* global input styles would otherwise stretch the checkbox and squeeze the name */
+.bcols-row input[type=checkbox]{flex:none;width:auto;margin:0}
+.bcols-row label .sbadge{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bcols-row .n{flex:none;margin-left:auto}
+.bcols-row .btn,.bcols-row .grip{flex:none}
 .bcols-row.off label .sbadge{opacity:.45}
 .bcols-row .n{color:var(--muted);font-size:0.769rem}
 .bcols-row .btn{padding:0 0.462rem;line-height:1.385rem;min-width:0}

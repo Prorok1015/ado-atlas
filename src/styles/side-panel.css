@@ -692,3 +692,22 @@ body.light .mdview tr:nth-child(even), body.light .atext tr:nth-child(even) {
 
 
 
+/* Test Case steps: read-only table; fixed layout + word wrap keeps it inside a narrow panel */
+.ts-hdr{display:flex;align-items:baseline;justify-content:space-between;gap:0.615rem}
+.ts-edit{font-size:0.769rem;color:var(--accent);text-decoration:none;white-space:nowrap}
+.ts-edit:hover{text-decoration:underline}
+.ts-wrap{max-width:100%}
+.ts-table{width:100%;table-layout:fixed;border-collapse:collapse;font-size:0.923rem;color:var(--txt);border:1px solid var(--line);border-radius:0.462rem;overflow:hidden}
+.ts-table th{background:var(--panel2);color:var(--muted);font-weight:600;font-size:0.769rem;text-align:left;padding:0.385rem 0.538rem;border-bottom:1px solid var(--line)}
+.ts-table td{padding:0.462rem 0.538rem;vertical-align:top;border-top:1px solid var(--line);overflow-wrap:anywhere;word-break:break-word}
+.ts-table td+td,.ts-table th+th{border-left:1px solid var(--line)}
+.ts-table .ts-num{width:2.308rem;text-align:right;color:var(--muted);font-variant-numeric:tabular-nums}
+.ts-table td p,.ts-table td ul,.ts-table td ol{margin:0}
+.ts-table td p+p{margin-top:0.308rem}
+.ts-table td ul,.ts-table td ol{padding-left:1.231rem}
+.ts-table td a{color:var(--accent)}
+.ts-table td img{max-width:100%}
+.ts-table td pre{white-space:pre-wrap;margin:0}
+.ts-shared td{background:var(--panel2)}
+.ts-shared-title{margin-left:0.462rem;color:var(--muted)}
+.ts-empty{color:var(--muted);font-size:0.846rem;padding:0.385rem 0}

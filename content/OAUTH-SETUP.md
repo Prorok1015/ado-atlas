@@ -1,74 +1,34 @@
 # Microsoft sign-in (Entra ID OAuth) — setup
 
-ADO Atlas can authenticate with **Microsoft sign-in** instead of a Personal
-Access Token: you click "Sign in with Microsoft" once, and the extension uses an
-Entra ID access token that **refreshes itself** — no token to copy, no expiry to
-babysit.
+The full guide is [docs/oauth-setup.html](../docs/oauth-setup.html)
+(published at https://prorok1015.github.io/ado-atlas/oauth-setup.html). Summary:
 
-OAuth requires a **one-time app registration** in Microsoft Entra ID (this is how
-Microsoft grants the extension permission to act on your behalf). It takes ~3
-minutes. After that, signing in is one click.
+- **Built-in sign-in:** when `App.OAUTH_CONFIG.ado.clientId` in
+  `src/app/oauth-config.js` holds a real client ID, users just press **Sign in
+  with Microsoft**. Organizations can still use their own registration under
+  **Use my own app registration**.
+- **Sign-in lasts about a day.** The extension redeems tokens cross-origin, so
+  the app must use the *Single-page application* platform, and Entra caps SPA
+  refresh tokens at 24 hours. The app then shows "Your Microsoft sign-in
+  expired — Sign in again". For long sessions use a PAT.
+- **Work/school accounts only.** Personal Microsoft accounts use a PAT.
 
-> **Only for work/school accounts.** Azure DevOps OAuth is an Entra (work/school)
-> resource — it does not exist for **personal Microsoft accounts**. If you sign
-> in to `dev.azure.com` with a personal account (outlook/hotmail/live), use the
-> **Token (PAT)** tab instead; OAuth won't work for you.
->
-> Prefer zero setup? The PAT method works for any account — just stay on the **Token** tab.
+## App registration settings
 
-## 1. Register an app in Entra ID
+| Setting | Value |
+|---|---|
+| Where | Entra admin center → Identity → Applications → App registrations → New registration |
+| Supported account types | Accounts in any organizational directory (Any Microsoft Entra ID tenant - Multitenant) |
+| Tenant in `oauth-config.js` | `organizations` |
+| Platform / redirect URI | Single-page application, `https://<extension-id>.chromiumapp.org/` |
+| API permission | Azure DevOps → Delegated → `user_impersonation` |
+| Client secret | none (public client, PKCE) |
 
-1. Open the [Azure Portal](https://portal.azure.com) → **Microsoft Entra ID** →
-   **App registrations** → **New registration**.
-2. **Name:** anything (e.g. `ADO Atlas`).
-3. **Supported account types:** *Accounts in any organizational directory
-   (multitenant)* if you'll use the default `organizations` tenant. (Choose
-   single-tenant if you only ever sign in to one org.)
-4. **Redirect URI:** leave blank for now → **Register**.
+The unpacked dev build has a different extension ID than the Web Store item
+unless `manifest.json` has `"key"` set to the store item's public key
+(Developer Dashboard → item → Package → View public key). Register both
+redirect URIs on the same SPA platform.
 
-## 2. Add the redirect URI
-
-1. Open the extension, go to **Microsoft sign-in**, and **copy the Redirect URI**
-   it shows (looks like `https://<extension-id>.chromiumapp.org/`).
-2. In the app registration → **Authentication** → **Add a platform** → **Mobile
-   and desktop applications** → add a **custom redirect URI** with that exact
-   value → **Configure**.
-3. (Recommended) On the same Authentication page, set **Allow public client
-   flows** to **Yes** and save. The extension is a public client and uses PKCE —
-   there is **no client secret**.
-
-## 3. Grant Azure DevOps permission
-
-1. App registration → **API permissions** → **Add a permission** → **Azure
-   DevOps** → **Delegated permissions** → check **user_impersonation** → **Add
-   permissions**.
-2. If your tenant requires admin approval, click **Grant admin consent** (or an
-   admin approves at first sign-in).
-
-## 4. Connect the extension
-
-1. App registration → **Overview** → copy the **Application (client) ID**.
-2. In the extension's **Microsoft sign-in** tab, paste the **Application (client)
-   ID** and pick the **Account type / tenant**: *Work or school account*
-   (`organizations`) or *Specific tenant ID* (paste a tenant GUID to pin one
-   organization). (Personal accounts aren't offered — Azure DevOps OAuth doesn't
-   support them.)
-3. Click **Sign in with Microsoft**, complete the Microsoft prompt and consent.
-4. Pick your **organization** and **project** (they auto-populate after sign-in)
-   → **Save & Connect**.
-
-## Notes & troubleshooting
-
-- **The Redirect URI depends on the extension's ID.** A published Web Store
-  extension has a stable ID, so register it once. An *unpacked* dev build gets a
-  new ID per machine unless you pin it with a `key` in `manifest.json` — the
-  setup screen always shows the current value to register.
-- **`AADSTS50011` / redirect mismatch:** the URI in Entra must match the one
-  shown in the extension exactly (including the trailing `/`).
-- **`AADSTS65001` / consent required:** grant admin consent in step 3, or have an
-  admin approve.
-- **Org not listed after sign-in:** make sure your Microsoft account is a member
-  of the Azure DevOps organization, and that the org allows Entra-based access.
-- **Tokens** (access + refresh) are stored locally in `chrome.storage.local` and
-  sent only to `login.microsoftonline.com` (to refresh) and Azure DevOps. See
-  [PRIVACY.md](PRIVACY.md). Use **Token** tab → switch back to PAT anytime.
+If a tenant shows "Need admin approval", an admin grants consent
+(Enterprise applications → ADO Atlas → Permissions → Grant admin consent), or
+the user switches to a PAT.

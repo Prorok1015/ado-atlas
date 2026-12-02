@@ -161,7 +161,13 @@ window.addEventListener('DOMContentLoaded',async()=>{
     hasAuth = cfg.authMode === 'oauth' ? (!!cfg.oauthAccess || !!cfg.oauthRefresh) : (!!cfg.pat && !!cfg.org && !!cfg.project);
   }
 
-  if(!hasAuth){App.setup.showSetup(false);return;}    // first-run flow takes over
+  // A cleared token set under authMode=oauth means the Microsoft session expired, not first run.
+  const oauthLapsed = activeId === 'ado' && cfg.authMode === 'oauth';
+  if(!hasAuth){App.setup.showSetup(false);if(oauthLapsed)App.setup.handleOauthExpired();return;}    // first-run flow takes over
+  if(oauthLapsed){
+    try{await api.getAccessToken();}
+    catch(e){if(api.isOAuthExpiredError(e)){App.setup.showSetup(false);App.setup.handleOauthExpired();return;}}
+  }
   // Validate the stored credentials before showing the UI: a stale token would
   // otherwise surface as a wall of 401s after the first refresh.
   try{

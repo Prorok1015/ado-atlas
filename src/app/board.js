@@ -220,7 +220,7 @@
       row.setAttribute('role','listitem');row.draggable=true;row.dataset.state=s;
       const e=htmlEsc(s),up=htmlEsc(t('board.cols.moveUp',{state:s})),dn=htmlEsc(t('board.cols.moveDown',{state:s}));
       row.innerHTML=`<span class="grip" aria-hidden="true">⋮⋮</span>`+
-        `<label><input type="checkbox"${hid.has(s)?'':' checked'}><span class="sbadge" style="background:${stateColor(s)}">${e}</span><span class="n">${counts[s]||0}</span></label>`+
+        `<label><input type="checkbox"${hid.has(s)?'':' checked'}><span class="sbadge" style="background:${stateColor(s)}" title="${e}">${e}</span><span class="n">${counts[s]||0}</span></label>`+
         `<button class="btn" data-d="-1" title="${up}" aria-label="${up}"${i?'':' disabled'}>↑</button>`+
         `<button class="btn" data-d="1" title="${dn}" aria-label="${dn}"${i<lay.order.length-1?'':' disabled'}>↓</button>`;
       list.appendChild(row);
@@ -244,7 +244,7 @@
     b.onclick=e=>{e.stopPropagation();toggleColsPanel();};
     $('boardcols_reset').onclick=()=>writeColPref(null);
     document.addEventListener('mousedown',e=>{if(p.style.display!=='none'&&!p.contains(e.target)&&!b.contains(e.target))toggleColsPanel(false);});
-    p.addEventListener('keydown',e=>{if(e.key==='Escape'){e.stopPropagation();toggleColsPanel(false);}});
+    document.addEventListener('keydown',e=>{if(e.key==='Escape'&&p.style.display!=='none')toggleColsPanel(false);});
     const order=()=>[...list.children].map(r=>r.dataset.state);
     list.addEventListener('change',e=>{
       const row=e.target.closest('.bcols-row');if(!row)return;

@@ -299,6 +299,11 @@ async function runAllNotificationChecks() {
 
     const config = await api.getConfig();
     if (!config || !config.org || !config.project) return;
+    // An expired Microsoft session needs the user; never pop a sign-in window from here.
+    // Bailing early also keeps a failed @follows query from pruning followed items below.
+    if (config.authMode === "oauth") {
+      try { await api.getAccessToken(); } catch (e) { if (api.isOAuthExpiredError(e)) return; throw e; }
+    }
 
     // 1. Get authenticated user display name for mentions
     const displayName = await api.me();

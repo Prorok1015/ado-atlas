@@ -562,6 +562,7 @@ let patAutoTimer=null;   // debounce for auto-loading org/project after a PAT is
 /* ---------- one-time wiring done before the PAT exists ---------- */
 function wireSetup(){
   window.addEventListener('ado-401',App.setup.handle401);   // PAT expired/revoked mid-session → reopen setup
+  App.setup.wireOauthExpired();
   $('setup-save').onclick=App.setup.saveSetup;
   $('setup-pat').addEventListener('input',()=>{   // after a PAT is pasted: persist it and (if an org is set) auto-list its projects
     clearTimeout(patAutoTimer);
