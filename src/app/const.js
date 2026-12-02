@@ -63,7 +63,7 @@ const StateCategory = Object.freeze({
 window.StateCategory = StateCategory;
 
 // The one place the author's contact address lives (Roadmap panel).
-const CONTACT_EMAIL='atlas@miragetalk.com';
+const CONTACT_EMAIL='support.ado.atlas@gmail.com';
 
 // Forward namespace API (bare names above stay valid for current callers).
 // `$` and the mutable `typeList` are intentionally left as bare globals —

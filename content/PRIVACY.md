@@ -112,4 +112,4 @@ new effective date.
 
 ## Contact
 
-Questions about this policy: **atlas@miragetalk.com**
+Questions about this policy: **support.ado.atlas@gmail.com**

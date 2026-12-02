@@ -65,7 +65,7 @@ Privacy first
 • A PAT-expiry countdown reminds you before your token lapses.
 
 Everything is free — there are no paid tiers. Ideas that are not built yet are
-listed under Settings → Roadmap & ideas; email atlas@miragetalk.com if you need one.
+listed under Settings → Roadmap & ideas; email support.ado.atlas@gmail.com if you need one.
 
 ADO Atlas is an independent project and is not affiliated with or endorsed by
 Microsoft. "Azure DevOps" is a trademark of Microsoft Corporation.

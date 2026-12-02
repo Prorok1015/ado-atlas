@@ -239,7 +239,7 @@ npm test        # or: node tests/lib.test.js
 
 Everything in ADO Atlas is free. Ideas that are not built yet are listed in
 **Settings → Roadmap & ideas**; if you need one of them, email
-atlas@miragetalk.com.
+support.ado.atlas@gmail.com.
 
 ## License
 
@@ -247,4 +247,4 @@ atlas@miragetalk.com.
 visible for review only; no rights to use, copy, modify, or redistribute it are
 granted. See [LICENSE](LICENSE). Bundled third-party libraries in `vendor/`
 remain under their own MIT licenses — see [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
-For commercial licensing, contact atlas@miragetalk.com.
+For commercial licensing, contact support.ado.atlas@gmail.com.
