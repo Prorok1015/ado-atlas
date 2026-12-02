@@ -309,6 +309,44 @@ test("updateItem: overlapping writes to the same item are serialized", async () 
   assert.strictEqual(global.App.state.store.nodes["ado:5"].rev, 9);
 });
 
+function stubCommentServer(startRev) {
+  loadItemsWithStubbedReq(startRev);
+  const server = { rev: startRev };
+  const patch = global.req;
+  global.getConfig = async () => ({ org: "o", project: "p" });
+  global.AdoLib = Object.assign({}, global.AdoLib, { mdToHtml: (t) => t });
+  global.req = async (method, url, body) => {
+    if (method === "POST" && url.includes("/comments")) { server.rev++; return {}; }
+    if (method === "GET" && url.includes("System.Rev")) return { id: 5, rev: server.rev };
+    const t = body.find(op => op.op === "test" && op.path === "/rev");
+    if (t && t.value !== server.rev) throw new Error("HTTP 412: VS403351");
+    server.rev++;
+    return { id: 5, rev: server.rev };
+  };
+  return { server, restore: () => { global.req = patch; } };
+}
+
+test("comment: the rev bump it causes is adopted, so the next save doesn't conflict", async () => {
+  stubCommentServer(3);
+  await global.comment(5, "hello");
+  assert.strictEqual(global.App.state.store.nodes["ado:5"].rev, 4);
+  const r = await global.updateItem(5, { state: "Active" });
+  assert.strictEqual(r.rev, 5);
+});
+
+test("comment: an edit by someone else in between still surfaces as a conflict", async () => {
+  const { server } = stubCommentServer(3);
+  const realReq = global.req;
+  global.req = async (method, url, body) => {
+    const r = await realReq(method, url, body);
+    if (method === "POST") server.rev++;
+    return r;
+  };
+  await global.comment(5, "hello");
+  assert.strictEqual(global.App.state.store.nodes["ado:5"].rev, 3);
+  await assert.rejects(global.updateItem(5, { state: "Active" }), /412/);
+});
+
 (async () => {
   for (const { name, fn } of queued) {
     try { await fn(); pass++; console.log("  ok   " + name); }

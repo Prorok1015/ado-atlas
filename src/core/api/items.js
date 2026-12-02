@@ -399,11 +399,12 @@ async function updateItemNow(wid, body, expectedRev) {
     noteRev(d.id, d.rev);
     return { id: d.id, rev: d.rev };
   } catch (e) {
-    if (e.message && e.message.includes("409")) {
+    // ADO answers a failed /rev test with 412 (VS403351), not 409.
+    if (e.message && /\b(409|412)\b|VS403351/.test(e.message)) {
       if (typeof window !== "undefined" && window.customAlert) {
         window.customAlert(
           "Conflict detected: This work item has been modified by someone else. Please refresh the page to load the latest changes and prevent overwriting their work.",
-          "Save Conflict (409)"
+          "Save Conflict"
         );
       }
     }
@@ -411,31 +412,63 @@ async function updateItemNow(wid, body, expectedRev) {
   }
 }
 
-async function comment(wid, text) {
+function cachedRev(wid) {
+  if (typeof App === "undefined" || !App.state || !App.state.store || !App.state.store.nodes) return null;
+  const n = App.state.store.nodes[AdoLib.gidMake ? AdoLib.gidMake('ado', wid) : `ado:${wid}`];
+  return n && n.rev != null ? n.rev : null;
+}
+
+// A comment bumps the item's rev by one but the response doesn't say so. Adopt the
+// fresh rev only when it is exactly ours + 1, so an edit by someone else in between
+// still surfaces as a conflict on the next save.
+async function syncRevAfterComment(proj, wid, revBefore) {
+  if (revBefore == null) return;
+  try {
+    const w = await req("GET", `${proj}/_apis/wit/workitems/${wid}?fields=System.Rev&${API_VERSION}`);
+    if (w && w.rev === revBefore + 1) noteRev(wid, w.rev);
+  } catch (_) {}
+}
+
+function comment(wid, text) {
+  return serialWrite(wid, () => commentNow(wid, text));
+}
+async function commentNow(wid, text) {
   text = (text || "").trim();
   if (!text) throw new Error("empty");
   const proj = await projUrl();
   const { org, project } = await getConfig();
   const mdOpts = (org && project) ? { workItemBase: `https://dev.azure.com/${encodeURIComponent(org)}/${encodeURIComponent(project)}/_workitems/edit` } : undefined;
   const htmlText = AdoLib.mdToHtml(text, mdOpts);
+  const revBefore = cachedRev(wid);
   await req("POST", `${proj}/_apis/wit/workItems/${wid}/comments?api-version=7.1-preview.3`, { text: htmlText });
+  await syncRevAfterComment(proj, wid, revBefore);
   return { ok: true };
 }
 
-async function updateComment(wid, commentId, text) {
+function updateComment(wid, commentId, text) {
+  return serialWrite(wid, () => updateCommentNow(wid, commentId, text));
+}
+async function updateCommentNow(wid, commentId, text) {
   text = (text || "").trim();
   if (!text) throw new Error("empty");
   const proj = await projUrl();
   const { org, project } = await getConfig();
   const mdOpts = (org && project) ? { workItemBase: `https://dev.azure.com/${encodeURIComponent(org)}/${encodeURIComponent(project)}/_workitems/edit` } : undefined;
   const htmlText = AdoLib.mdToHtml(text, mdOpts);
+  const revBefore = cachedRev(wid);
   await req("PATCH", `${proj}/_apis/wit/workItems/${wid}/comments/${commentId}?api-version=7.1-preview.3`, { text: htmlText });
+  await syncRevAfterComment(proj, wid, revBefore);
   return { ok: true };
 }
 
-async function deleteComment(wid, commentId) {
+function deleteComment(wid, commentId) {
+  return serialWrite(wid, () => deleteCommentNow(wid, commentId));
+}
+async function deleteCommentNow(wid, commentId) {
   const proj = await projUrl();
+  const revBefore = cachedRev(wid);
   await req("DELETE", `${proj}/_apis/wit/workItems/${wid}/comments/${commentId}?api-version=7.1-preview.3`);
+  await syncRevAfterComment(proj, wid, revBefore);
   return { ok: true };
 }
 
