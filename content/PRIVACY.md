@@ -112,4 +112,4 @@ new effective date.
 
 ## Contact
 
-Questions about this policy: **prorok1015@gmail.com**
+Questions about this policy: **atlas@miragetalk.com**
