@@ -200,7 +200,7 @@ Click any item to open the side editor. Beyond the usual fields:
 | `src/core/api/` | Centralized REST client architecture for communicating with Azure DevOps (retry backoff, Entra auth, query compilation). |
 | `src/app/` | UI and interactive view state controllers (tree, graph, board, timeline, comment activity, layout customization, undo/redo). |
 | `src/components/` | Reusable, self-contained UI components (LayerManager stacking context, FilterBuilderModal, Roadmap panel, feature catalog). |
-| `src/ai/` | Extensible AI interface abstractions (AITextEditor, AISearchService, AISummarizer), registering Gemini Nano & custom Cloud AI models. |
+| `src/ai/` | Extensible AI interface abstractions (AITextEditor, AISearchService, AISummarizer), registering Gemini Nano & bring-your-own-key Google Gemini / OpenAI providers. |
 | `src/locales/` | JSON locale dictionaries for translation keys (`en`, `ru`, `de`, `es`, `pseudo`) loaded dynamically by the i18n manager. |
 | `src/styles/` | Modular vanilla CSS styling system derived entirely from unified CSS variable design tokens. |
 | `vendor/` | Third-party UI dependencies: Cytoscape graph rendering engine + Dagre layout plugin. |

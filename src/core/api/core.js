@@ -34,6 +34,7 @@ const FIELD_REGISTRY = {
   tags:        { ref: "System.Tags", type: "tags", name: "Tags" },
   desc:        { ref: "System.Description", type: "html", name: "Description", fallbackRefs: ["Microsoft.VSTS.TCM.ReproSteps"], aliases: ["description"] },
   ac:          { ref: "Microsoft.VSTS.Common.AcceptanceCriteria", type: "html", name: "Acceptance Criteria" },
+  steps:       { ref: "Microsoft.VSTS.TCM.Steps", type: "html", name: "Steps" },
   storypoints: { ref: "Microsoft.VSTS.Scheduling.StoryPoints", type: "double", name: "Story Points" },
   remaining:   { ref: "Microsoft.VSTS.Scheduling.RemainingWork", type: "double", name: "Remaining Work" },
   completed:   { ref: "Microsoft.VSTS.Scheduling.CompletedWork", type: "double", name: "Completed Work" },

@@ -1211,6 +1211,95 @@ test("backend independence: isCompletedState and isInProgressState resolve categ
   assert.strictEqual(lib.isInProgressState('UnknownState'), false);
 });
 
+// ---- board "by State" column layout ----
+test("resolveBoardColumns: no pref keeps default order, nothing hidden", () => {
+  const r = lib.resolveBoardColumns(["To Do", "Doing", "Done"], null);
+  assert.deepStrictEqual(r, { order: ["To Do", "Doing", "Done"], visible: ["To Do", "Doing", "Done"], hidden: [] });
+  assert.deepStrictEqual(lib.resolveBoardColumns(["A"], {}).order, ["A"]);
+});
+test("resolveBoardColumns: saved order first, unsaved states keep default placement after", () => {
+  const r = lib.resolveBoardColumns(["To Do", "Design", "Doing", "Ready", "Done", "Closed"],
+    { order: ["Done", "To Do"] });
+  assert.deepStrictEqual(r.order, ["Done", "To Do", "Design", "Doing", "Ready", "Closed"]);
+});
+test("resolveBoardColumns: saved states absent from the project are ignored, duplicates collapse", () => {
+  const r = lib.resolveBoardColumns(["New", "Active"], { order: ["Gone", "Active", "Active"], hidden: ["Gone"] });
+  assert.deepStrictEqual(r.order, ["Active", "New"]);
+  assert.deepStrictEqual(r.hidden, []);
+});
+test("resolveBoardColumns: hidden states split out of visible, order preserved", () => {
+  const r = lib.resolveBoardColumns(["To Do", "Doing", "Done"], { order: ["Done", "Doing", "To Do"], hidden: ["Doing"] });
+  assert.deepStrictEqual(r.visible, ["Done", "To Do"]);
+  assert.deepStrictEqual(r.hidden, ["Doing"]);
+  assert.deepStrictEqual(r.order, ["Done", "Doing", "To Do"]);
+});
+test("resolveBoardColumns: tolerates malformed pref fields", () => {
+  const r = lib.resolveBoardColumns(["A", "B"], { order: "B", hidden: 5 });
+  assert.deepStrictEqual(r.visible, ["A", "B"]);
+});
+test("moveBoardColumn: moves by delta, clamps at the ends, does not mutate input", () => {
+  const o = ["A", "B", "C"];
+  assert.deepStrictEqual(lib.moveBoardColumn(o, "B", -1), ["B", "A", "C"]);
+  assert.deepStrictEqual(lib.moveBoardColumn(o, "A", 2), ["B", "C", "A"]);
+  assert.deepStrictEqual(lib.moveBoardColumn(o, "A", -1), ["A", "B", "C"]);
+  assert.deepStrictEqual(lib.moveBoardColumn(o, "C", 1), ["A", "B", "C"]);
+  assert.deepStrictEqual(lib.moveBoardColumn(o, "Z", 1), ["A", "B", "C"]);
+  assert.deepStrictEqual(o, ["A", "B", "C"]);
+});
+
+// ---- parseTestSteps ----
+const ps = (isf, body) => `<parameterizedString isformatted="${isf}">${body}</parameterizedString>`;
+test("parseTestSteps: plain steps with formatted action/expected", () => {
+  const xml = `<steps id="0" last="3"><step id="2" type="ValidateStep">${ps(true, "&lt;DIV&gt;&lt;P&gt;Open the &lt;B&gt;page&lt;/B&gt;&lt;/P&gt;&lt;/DIV&gt;")}${ps(true, "&lt;P&gt;Email field is shown&lt;/P&gt;")}<description/></step>`
+    + `<step id="3" type="ActionStep">${ps(true, "&lt;P&gt;Type @email&lt;/P&gt;")}${ps(true, "")}<description/></step></steps>`;
+  assert.deepStrictEqual(lib.parseTestSteps(xml), [
+    { index: 1, kind: "step", sharedId: null, action: "<p>Open the <b>page</b></p>", expected: "<p>Email field is shown</p>" },
+    { index: 2, kind: "step", sharedId: null, action: "<p>Type @email</p>", expected: "" },
+  ]);
+});
+test("parseTestSteps: empty and self-closing expected result", () => {
+  const xml = `<steps><step id="2" type="ActionStep">${ps(true, "&lt;P&gt;Go&lt;/P&gt;")}<parameterizedString isformatted="true"/><description/></step></steps>`;
+  const [s] = lib.parseTestSteps(xml);
+  assert.strictEqual(s.action, "<p>Go</p>");
+  assert.strictEqual(s.expected, "");
+});
+test("parseTestSteps: isformatted=false is escaped plain text with line breaks", () => {
+  const xml = `<steps><step id="2" type="ActionStep">${ps(false, "a &lt;b&gt; &amp;&#10;next")}${ps(false, "")}</step></steps>`;
+  const [s] = lib.parseTestSteps(xml);
+  assert.strictEqual(s.action, "a &lt;b&gt; &amp;<br>next");
+  assert.strictEqual(s.expected, "");
+});
+test("parseTestSteps: compref is a shared row; its nested steps are numbered flat after it", () => {
+  const xml = `<steps id="0" last="6"><step id="2" type="ActionStep">${ps(true, "&lt;P&gt;One&lt;/P&gt;")}${ps(true, "")}</step>`
+    + `<compref id="4" ref="123"><step id="5" type="ValidateStep">${ps(true, "&lt;P&gt;Three&lt;/P&gt;")}${ps(true, "&lt;P&gt;Ok&lt;/P&gt;")}</step>`
+    + `<compref id="6" ref="77"/></compref><step id="7" type="ActionStep">${ps(true, "&lt;P&gt;Five&lt;/P&gt;")}${ps(true, "")}</step></steps>`;
+  const r = lib.parseTestSteps(xml);
+  assert.deepStrictEqual(r.map(s => [s.index, s.kind, s.sharedId]), [[1, "step", null], [2, "shared", 123], [3, "step", null], [4, "shared", 77], [5, "step", null]]);
+  assert.strictEqual(r[2].expected, "<p>Ok</p>");
+  assert.strictEqual(r[4].action, "<p>Five</p>");
+});
+test("parseTestSteps: double-escaped entities stay literal text", () => {
+  const xml = `<steps><step id="2" type="ActionStep">${ps(true, "&lt;P&gt;use &amp;lt;div&amp;gt; &amp;amp; more&lt;/P&gt;")}${ps(true, "")}</step></steps>`;
+  assert.strictEqual(lib.parseTestSteps(xml)[0].action, "<p>use &lt;div&gt; &amp; more</p>");
+});
+test("parseTestSteps: script / event-handler / javascript: payloads never survive as markup", () => {
+  const evil = "&lt;script&gt;alert(1)&lt;/script&gt;&lt;img src=x onerror=alert(2)&gt;&lt;a href=&quot;javascript:alert(3)&quot;&gt;x&lt;/a&gt;&lt;svg onload=alert(4)&gt;";
+  const xml = `<steps><step id="2" type="ActionStep">${ps(true, evil)}${ps(false, evil)}</step></steps>`;
+  const [s] = lib.parseTestSteps(xml);
+  for (const html of [s.action, s.expected]) {
+    assert.ok(!/<(script|img|svg|iframe)\b/i.test(html), html);
+    assert.ok(!/<[^>]+\son\w+\s*=/i.test(html), html);
+    assert.ok(!/href\s*=\s*["']?javascript:/i.test(html), html);
+  }
+  assert.ok(!/alert\(1\)/.test(s.action), "script body is dropped");
+});
+test("parseTestSteps: empty / missing / non-string input", () => {
+  assert.deepStrictEqual(lib.parseTestSteps(""), []);
+  assert.deepStrictEqual(lib.parseTestSteps(null), []);
+  assert.deepStrictEqual(lib.parseTestSteps('<steps id="0" last="1"/>'), []);
+  assert.deepStrictEqual(lib.parseTestSteps({}), []);
+});
+
 (async () => {
   for (const { name, fn } of queued) {
     try { await fn(); pass++; console.log("  ok   " + name); }

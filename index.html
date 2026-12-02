@@ -38,6 +38,14 @@
   <div class="seg" id="tlzoom" style="display:none" role="tablist" data-i18n-title="toolbar.tlzoom.title" title="timeline zoom"><button data-z="day" role="tab" aria-selected="false" data-i18n="toolbar.tlzoom.day">Day</button><button data-z="week" class="on" role="tab" aria-selected="true" data-i18n="toolbar.tlzoom.week">Week</button><button data-z="month" role="tab" aria-selected="false" data-i18n="toolbar.tlzoom.month">Month</button></div>
   <select id="tl_group" data-i18n-title="toolbar.tlgroup.title" title="group timeline rows" style="display:none"><option value="none" data-i18n="toolbar.tlgroup.none">group: none</option><option value="sprint" data-i18n="toolbar.group.sprint">by Sprint</option><option value="state" data-i18n="toolbar.group.state">by State</option><option value="assignee" data-i18n="toolbar.group.assignee">by Assignee</option><option value="type" data-i18n="toolbar.group.type">by Type</option></select>
   <button class="btn" id="empty_btn" data-i18n-title="toolbar.empty.title" title="show empty columns (sprints / states / assignees)" style="display:none"><ui-icon name="slash"></ui-icon> <span data-i18n="toolbar.empty">empty</span></button>
+  <span class="popwrap" id="boardcols" style="display:none">
+    <button class="btn" id="boardcols_btn" aria-haspopup="dialog" aria-expanded="false" data-i18n-title="board.cols.title" title="show, hide and reorder state columns"><ui-icon name="layout"></ui-icon> <span data-i18n="board.cols.label">Columns</span><span id="boardcols_count"></span></button>
+    <div id="boardcolspanel" role="dialog" aria-labelledby="boardcols_head" style="display:none">
+      <div class="bcols-head" id="boardcols_head" data-i18n="board.cols.heading">State columns</div>
+      <div id="boardcols_list" role="list"></div>
+      <div class="mrow-full"><button class="btn" id="boardcols_reset" data-i18n="board.cols.reset">Reset to default</button></div>
+    </div>
+  </span>
   <div class="split-btn" id="filter-split">
     <button class="btn" id="filt_btn" data-i18n-title="toolbar.filters.title" title="filters, search &amp; sort"><span data-i18n="toolbar.filters">Filters</span> <span id="filt_count"></span></button>
     <button class="btn icon" id="followed_btn" data-i18n-title="toolbar.followed.title" title="Filter by followed items"><ui-icon name="star"></ui-icon></button>

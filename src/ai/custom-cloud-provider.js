@@ -1,6 +1,31 @@
 (function(global) {
   'use strict';
 
+  // Only these origins are in the manifest CSP connect-src and optional_host_permissions;
+  // any other base URL would fail at fetch time, so arbitrary endpoints are not offered.
+  const BASE_URLS = {
+    gemini: 'https://generativelanguage.googleapis.com',
+    openai: 'https://api.openai.com'
+  };
+
+  function baseUrlFor(providerType) {
+    return providerType === 'openai' ? BASE_URLS.openai : BASE_URLS.gemini;
+  }
+
+  // Older versions let users store an arbitrary endpoint. One that points at the
+  // official host is harmless; anything else must not be used (the user's key was
+  // meant for that other host, so silently redirecting it to OpenAI/Google would leak it).
+  function hasUnsupportedEndpoint(config) {
+    const raw = (config && typeof config.endpoint === 'string') ? config.endpoint.trim() : '';
+    if (!raw) return false;
+    try {
+      const u = new URL(raw.includes('://') ? raw : `https://${raw}`);
+      return u.origin !== baseUrlFor(config.providerType);
+    } catch (_) {
+      return true;
+    }
+  }
+
   class CustomCloudProvider extends global.AIProvider {
     constructor(id = 'custom-cloud', displayName = 'Custom Cloud AI', config = null) {
       super(id, displayName);
@@ -8,7 +33,6 @@
         this.config = {
           providerType: config.providerType || 'gemini', // 'gemini' or 'openai'
           apiKey: config.apiKey || '',
-          endpoint: config.endpoint || '',
           modelName: config.modelName || (config.providerType === 'openai' ? 'gpt-4o-mini' : 'gemini-3.1-flash-lite'),
           isEnabled: config.isEnabled !== undefined ? config.isEnabled : false
         };
@@ -16,7 +40,6 @@
         this.config = {
           providerType: 'gemini', // 'gemini' or 'openai'
           apiKey: '',
-          endpoint: '',
           modelName: 'gemini-3.1-flash-lite',
           isEnabled: false
         };
@@ -39,7 +62,6 @@
             this.config = {
               providerType: item.providerType || 'gemini',
               apiKey: item.apiKey || '',
-              endpoint: item.endpoint || '',
               modelName: item.modelName || (item.providerType === 'openai' ? 'gpt-4o-mini' : 'gemini-3.1-flash-lite'),
               isEnabled: item.isEnabled !== undefined ? item.isEnabled : false
             };
@@ -61,7 +83,6 @@
             displayName: this.displayName,
             providerType: this.config.providerType,
             apiKey: this.config.apiKey,
-            endpoint: this.config.endpoint,
             modelName: this.config.modelName,
             isEnabled: this.config.isEnabled
           };
@@ -222,7 +243,7 @@
       const temp = options.temperature !== undefined ? options.temperature : 0.2;
 
       if (type === 'openai') {
-        const url = this.config.endpoint || 'https://api.openai.com/v1/chat/completions';
+        const url = `${BASE_URLS.openai}/v1/chat/completions`;
         const body = {
           model: model,
           messages: [
@@ -248,9 +269,7 @@
         return resJson.choices[0].message.content;
       } else {
         // gemini
-        let baseUrl = this.config.endpoint || 'https://generativelanguage.googleapis.com';
-        if (baseUrl.endsWith('/')) baseUrl = baseUrl.slice(0, -1);
-        const url = `${baseUrl}/v1/models/${model}:generateContent`;
+        const url = `${BASE_URLS.gemini}/v1/models/${model}:generateContent`;
         
         const contents = [];
         if (systemPrompt) {
@@ -301,6 +320,9 @@
   if (global.aiProviderRegistry) {
     global.aiProviderRegistry.register(new CustomCloudProvider());
   }
+  CustomCloudProvider.BASE_URLS = BASE_URLS;
+  CustomCloudProvider.baseUrlFor = baseUrlFor;
+  CustomCloudProvider.hasUnsupportedEndpoint = hasUnsupportedEndpoint;
   global.CustomCloudProvider = CustomCloudProvider;
 
 })(typeof globalThis !== 'undefined' ? globalThis : window);

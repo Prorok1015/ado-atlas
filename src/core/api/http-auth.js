@@ -273,6 +273,8 @@ function mapWorkItem(rawItem, descField) {
       mapped.estimate = v;
     } else if (key === 'target') {
       mapped.target = f[targetField] || v || f[FIELD_REGISTRY.due.ref] || "";
+    } else if (key === 'steps') {
+      mapped.steps = v || "";                          // XML, parsed by AdoLib.parseTestSteps — markdown would flatten it
     } else if (key === 'desc' || key === 'ac' || val.type === 'html' || val.type === 'plaintext') {
       mapped[key] = htmlToMarkdown(v || "");
     } else {

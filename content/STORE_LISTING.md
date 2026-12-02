@@ -58,7 +58,7 @@ Filters and bulk actions
 
 Privacy first
 • Your token and data never leave your device, except requests to your own Azure
-  DevOps, configured cloud AI endpoints (if keys are provided), and Google Analytics (only if you explicitly opt-in).
+  DevOps, Google Gemini or OpenAI (only if you add your own API key), and Google Analytics (only if you explicitly opt-in).
 • Opt-in anonymous usage telemetry helps us improve the extension; it collects no work-item data or credentials, and is off by default.
 • Files you attach go straight to your Azure DevOps; the extension keeps no
   local copy of the bytes.

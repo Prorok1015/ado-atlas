@@ -63,6 +63,26 @@ a.adolink{color:var(--accent);font-size:0.923rem;text-decoration:none}
   border-color: var(--accent);
 }
 
+/* ---- Board "by State" columns popover ---- */
+#boardcolspanel{position:absolute;top:calc(100% + 0.462rem);left:0;right:auto;background:var(--panel);border:1px solid var(--line);border-radius:0.615rem;padding:0.462rem;display:flex;flex-direction:column;gap:0.308rem;min-width:15rem;max-width:calc(100vw - 1.5rem);max-height:70vh;box-sizing:border-box;box-shadow:0 0.462rem 1.692rem rgba(0,0,0,.4)}
+#boardcolspanel .bcols-head{color:var(--muted);font-size:0.769rem;text-transform:uppercase;padding:0.231rem 0.462rem}
+#boardcols_list{display:flex;flex-direction:column;gap:2px;overflow-y:auto}
+.bcols-row{display:flex;align-items:center;gap:0.462rem;padding:0.231rem 0.308rem;border-radius:0.385rem;border:1px solid transparent}
+.bcols-row:hover{background:var(--panel2)}
+.bcols-row.dragging{opacity:.4}
+.bcols-row.dropover{border-color:var(--accent)}
+.bcols-row .grip{cursor:grab;color:var(--muted);user-select:none;padding:0 2px}
+.bcols-row label{flex:1;display:flex;align-items:center;gap:0.462rem;cursor:pointer;min-width:0}
+.bcols-row label .sbadge{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bcols-row.off label .sbadge{opacity:.45}
+.bcols-row .n{color:var(--muted);font-size:0.769rem}
+.bcols-row .btn{padding:0 0.462rem;line-height:1.385rem;min-width:0}
+#boardcolspanel .mrow-full{display:flex;margin-top:2px;padding-top:0.462rem;border-top:1px solid var(--line)}
+#boardcolspanel .mrow-full .btn{width:100%}
+#boardcols_btn.on{background:var(--accent);color:#fff;border-color:var(--accent)}
+#boardcols_count:not(:empty){margin-left:0.308rem;color:var(--muted);font-size:0.769rem}
+#boardcols_btn.on #boardcols_count{color:inherit}
+
 #filterpanel{background:var(--panel);border-bottom:1px solid var(--line);padding:0.615rem 0.923rem;display:flex;flex-direction:column;gap:0.462rem}
 .frow{display:flex;align-items:center;gap:0.462rem;flex-wrap:wrap}
 .frow .fl{width:5.692rem;color:var(--muted);font-size:0.846rem;text-transform:uppercase;letter-spacing:.0.308rem;flex:none}

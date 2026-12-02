@@ -257,6 +257,7 @@ function setMode(m){
     if (window.LayerManager) window.LayerManager.close($('badgepanel'));
   }            // badges popover lives inside the Controls header — graph-only
   $('empty_btn').style.display=(m==='board')?'inline-block':'none';
+  App.board.updateColsControl();
   $('grp').style.display=(m==='board')?'inline-flex':'none';
   $('tlzoom').style.display=(m==='timeline')?'inline-flex':'none';
   $('tl_group').style.display=(m==='timeline')?'inline-block':'none';

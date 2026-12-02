@@ -22,6 +22,7 @@ const BAR_ITEMS=[
   {id:'tlzoom',label:'Timeline: zoom'},
   {id:'tl_group',label:'Timeline: grouping'},
   {id:'empty_btn',label:'Empty-columns toggle (∅)'},
+  {id:'boardcols',label:'Board: state columns (hide / reorder)'},
   {id:'filter-split',label:'Filters & Followed'},
   {id:'fit',label:'Fit graph'},
   {id:'bar-spacer',label:'<ui-icon name="arrow-left-right"></ui-icon> Right-align spacer (flexible gap)'},

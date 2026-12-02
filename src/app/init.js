@@ -378,6 +378,7 @@ function wireControls(){
   $('empty_btn').onclick=()=>{const on=$('board').classList.toggle('showempty');$('empty_btn').classList.toggle('on',on);App.prefs.set('showEmpty',on?'1':'0');
     if(App.state.mode==='board'&&boardGroup!=='sprint')App.board.renderBoard();};   // state/assignee add/remove empty columns in JS (sprints are CSS-only)
   $('grp').querySelectorAll('button').forEach(b=>b.onclick=()=>{boardGroup=b.dataset.g;$('grp').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));App.prefs.set('boardGroup',boardGroup);App.board.renderBoard();});
+  App.board.initColsPanel();
   // timeline: zoom segment, group select, row click → editor
   $('tlzoom').querySelectorAll('button').forEach(b=>b.onclick=()=>{App.state.tlZoom=b.dataset.z;$('tlzoom').querySelectorAll('button').forEach(x=>{
     const isSel = x===b;

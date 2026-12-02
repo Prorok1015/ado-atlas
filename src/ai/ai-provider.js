@@ -211,6 +211,9 @@
         // Register each custom provider from storage
         for (const config of configs) {
           if (global.CustomCloudProvider) {
+            // Legacy arbitrary endpoints stay in storage (settings shows them as unsupported
+            // with a Delete action) but are never registered, so they can't be selected.
+            if (global.CustomCloudProvider.hasUnsupportedEndpoint(config)) continue;
             const provider = new global.CustomCloudProvider(config.id, config.displayName, config);
             this.register(provider);
           }

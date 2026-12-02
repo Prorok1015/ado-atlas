@@ -220,61 +220,39 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   }
   if (msg.action === "fetchCloudAI") {
     const { requestId, url, method, headers, body } = msg;
-    chrome.storage.local.get(["ai_custom_config", "ai_custom_providers"], (data) => {
-      try {
-        const allowedHosts = new Set(["generativelanguage.googleapis.com", "api.openai.com"]);
-        
-        if (data.ai_custom_config && data.ai_custom_config.endpoint) {
-          try {
-            const rawEndpoint = data.ai_custom_config.endpoint.trim();
-            const endpointWithProto = rawEndpoint.includes("://") ? rawEndpoint : `https://${rawEndpoint}`;
-            const u = new URL(endpointWithProto);
-            allowedHosts.add(u.hostname);
-          } catch (_) {}
-        }
-        if (data.ai_custom_providers && Array.isArray(data.ai_custom_providers)) {
-          for (const p of data.ai_custom_providers) {
-            if (p.endpoint) {
-              try {
-                const rawEndpoint = p.endpoint.trim();
-                const endpointWithProto = rawEndpoint.includes("://") ? rawEndpoint : `https://${rawEndpoint}`;
-                const u = new URL(endpointWithProto);
-                allowedHosts.add(u.hostname);
-              } catch (_) {}
-            }
-          }
-        }
-        
-        const targetUrl = new URL(url);
-        if (!allowedHosts.has(targetUrl.hostname)) {
-          throw new Error(`Security exception: domain ${targetUrl.hostname} is not in the allow-list.`);
-        }
-        
-        const controller = new AbortController();
-        if (requestId) {
-          activeAIRequests.set(requestId, controller);
-        }
-        
-        const timeoutSignal = AbortSignal.timeout(30000);
-        const combinedSignal = AbortSignal.any([controller.signal, timeoutSignal]);
-        
-        fetch(url, { method, headers, body, signal: combinedSignal })
-          .then(async (res) => {
-            if (requestId) activeAIRequests.delete(requestId);
-            const text = await res.text();
-            if (sendResponse) sendResponse({ status: res.status, statusText: res.statusText, text });
-          })
-          .catch((err) => {
-            if (requestId) activeAIRequests.delete(requestId);
-            if (sendResponse) {
-              sendResponse({ error: err.name === 'AbortError' || err.message.includes('aborted') ? 'AbortError' : err.message });
-            }
-          });
-      } catch (err) {
-        if (requestId) activeAIRequests.delete(requestId);
-        if (sendResponse) sendResponse({ error: err.message });
+    try {
+      // Must match manifest optional_host_permissions / CSP connect-src.
+      const allowedHosts = new Set(["generativelanguage.googleapis.com", "api.openai.com"]);
+
+      const targetUrl = new URL(url);
+      if (!allowedHosts.has(targetUrl.hostname)) {
+        throw new Error(`Security exception: domain ${targetUrl.hostname} is not in the allow-list.`);
       }
-    });
+      
+      const controller = new AbortController();
+      if (requestId) {
+        activeAIRequests.set(requestId, controller);
+      }
+      
+      const timeoutSignal = AbortSignal.timeout(30000);
+      const combinedSignal = AbortSignal.any([controller.signal, timeoutSignal]);
+      
+      fetch(url, { method, headers, body, signal: combinedSignal })
+        .then(async (res) => {
+          if (requestId) activeAIRequests.delete(requestId);
+          const text = await res.text();
+          if (sendResponse) sendResponse({ status: res.status, statusText: res.statusText, text });
+        })
+        .catch((err) => {
+          if (requestId) activeAIRequests.delete(requestId);
+          if (sendResponse) {
+            sendResponse({ error: err.name === 'AbortError' || err.message.includes('aborted') ? 'AbortError' : err.message });
+          }
+        });
+    } catch (err) {
+      if (requestId) activeAIRequests.delete(requestId);
+      if (sendResponse) sendResponse({ error: err.message });
+    }
     return true; // Keep channel open for async response
   }
   if (msg.action === "ga") {
