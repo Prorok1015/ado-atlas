@@ -270,6 +270,45 @@ test("export: exports only selected items if bulk selection is not empty", () =>
 });
 
 
+function loadItemsWithStubbedReq(startRev) {
+  global.API_VERSION = global.API_VERSION || "api-version=7.1";
+  global.resolveField = global.resolveField || ((k) => (global.FIELD_REGISTRY[k] || {}).ref || k);
+  if (typeof global.updateItem !== "function") {
+    vm.runInThisContext(fs.readFileSync(path.resolve(__dirname, "../src/core/api/items.js"), "utf8"));
+  }
+  const sent = [];
+  let serverRev = startRev;
+  global.projUrl = async () => "https://dev.azure.com/o/p";
+  global.req = async (method, url, body) => {
+    if (method !== "PATCH") throw new Error("unexpected " + method + " " + url);
+    const t = body.find(op => op.op === "test" && op.path === "/rev");
+    sent.push(t ? t.value : undefined);
+    if (t && t.value !== serverRev) throw new Error("409 rev mismatch");
+    await new Promise(r => setTimeout(r, 5));
+    serverRev++;
+    return { id: 5, rev: serverRev };
+  };
+  global.App = { state: { store: { nodes: { "ado:5": { id: "ado:5", type: "Task", rev: startRev } } } } };
+  return sent;
+}
+
+test("updateItem: second write to the same item sends the rev returned by the first", async () => {
+  const sent = loadItemsWithStubbedReq(3);
+  const r1 = await global.updateItem(5, { state: "Active" });
+  const r2 = await global.updateItem(5, { state: "Closed" });
+  assert.deepStrictEqual(sent, [3, 4]);
+  assert.strictEqual(r1.rev, 4);
+  assert.strictEqual(r2.rev, 5);
+  assert.strictEqual(global.App.state.store.nodes["ado:5"].rev, 5);
+});
+
+test("updateItem: overlapping writes to the same item are serialized", async () => {
+  const sent = loadItemsWithStubbedReq(7);
+  await Promise.all([global.updateItem(5, { state: "Active" }), global.updateItem(5, { title: "x" })]);
+  assert.deepStrictEqual(sent, [7, 8]);
+  assert.strictEqual(global.App.state.store.nodes["ado:5"].rev, 9);
+});
+
 (async () => {
   for (const { name, fn } of queued) {
     try { await fn(); pass++; console.log("  ok   " + name); }

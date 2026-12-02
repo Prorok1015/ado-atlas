@@ -168,9 +168,10 @@ async function doReparent(ids,targetId){     // targetId: an id, or '' for root
   const res=await api.pool(ids.map(id=>async()=>{try{await api.setParent(id,targetId);return true;}catch(e){return false;}}),6);
   loadEnd();
   const ok=res.filter(Boolean).length,fail=res.length-ok;
-  if(ok)pushAction(`re-parent ${ids.length} item(s)`,
-    async()=>{await api.pool(olds.map(o=>async()=>{try{await api.setParent(o.id,o.old);}catch(e){}}),6);await afterUndo(null);},
-    async()=>{await api.pool(ids.map(id=>async()=>{try{await api.setParent(id,targetId);}catch(e){}}),6);await afterUndo(null);});
+  const done=olds.filter((_,i)=>res[i]);
+  if(ok)pushAction(`re-parent ${ok} item(s)`,
+    ()=>replayEach(done,o=>api.setParent(o.id,o.old)),
+    ()=>replayEach(done,o=>api.setParent(o.id,targetId)));
   if(targetId!=='')App.state.store.expanded.add(targetId);              // reveal the moved items under the new parent
   setStatus(`re-parented ${ok} item(s)`+(targetId!==''?` under #${App.backend.nid(targetId)}`:' to root')+(fail?`, ${fail} failed`:''),!!fail);
   await refresh();
@@ -494,31 +495,16 @@ async function bulkApply(field,val){
     if (ok) {
       if (field === 'parent') {
         pushAction(`bulk parent on ${ids.length} item(s)`,
-          async () => {
-            await undoParentBatch(oldsList);
-            syncSidebarField('parent', ids);
-          },
-          async () => {
-            loadStart(`redoing bulk parent…`);
-            try {
-              for (let i = 0; i < itemsOps.length; i += 200) {
-                await api.batchUpdate(itemsOps.slice(i, i + 200));
-              }
-            } finally {
-              loadEnd();
-              await afterUndo(null);
-              syncSidebarField('parent', ids);
-            }
-          }
+          () => setParentsBatch(oldsList, 'undoing'),
+          // Not a replay of itemsOps: their /relations/N indexes are stale once undo re-linked.
+          () => setParentsBatch(oldsList.map(o => ({ id: o.id, oldParent: val })), 'redoing')
         );
       } else {
         pushAction(`bulk ${field} on ${ids.length} item(s)`,
           async () => {
             loadStart(`undoing bulk ${field}…`);
             try {
-              for (let i = 0; i < undoOps.length; i += 200) {
-                await api.batchUpdate(undoOps.slice(i, i + 200));
-              }
+              await runBatches(undoOps);
             } finally {
               loadEnd();
               await afterUndo(null);
@@ -528,9 +514,7 @@ async function bulkApply(field,val){
           async () => {
             loadStart(`redoing bulk ${field}…`);
             try {
-              for (let i = 0; i < itemsOps.length; i += 200) {
-                await api.batchUpdate(itemsOps.slice(i, i + 200));
-              }
+              await runBatches(withCurrentRev(itemsOps));
             } finally {
               loadEnd();
               await afterUndo(null);
@@ -563,13 +547,35 @@ function resolveBulkField(field) {
   return field;
 }
 
-async function undoParentBatch(oldsList) {
-  loadStart(`undoing parent bulk update…`);
+// $batch answers 200 overall even when items fail, so count the per-item codes.
+async function runBatches(ops) {
+  let fail = 0;
+  for (let i = 0; i < ops.length; i += 200) {
+    const batch = ops.slice(i, i + 200);
+    const res = await api.batchUpdate(batch);
+    const vals = res && Array.isArray(res.value) ? res.value : (Array.isArray(res) ? res : null);
+    fail += vals ? vals.filter(v => !v || v.code !== 200).length : batch.length;
+  }
+  if (fail) throw new Error(`${fail} of ${ops.length} item(s) failed`);
+}
+
+// Redo replays ops built before the undo bumped each item's rev.
+function withCurrentRev(ops) {
+  return ops.map(o => {
+    const n = App.state.store.nodes[o.id], rev = n ? n.rev : null;
+    const body = o.body.filter(p => p.op !== 'test');
+    if (rev != null) body.unshift({ op: 'test', path: '/rev', value: rev });
+    return { ...o, body };
+  });
+}
+
+async function setParentsBatch(oldsList, verb) {
+  loadStart(`${verb} parent bulk update…`);
+  const ids = oldsList.map(o => o.id);
   try {
     // Same global-id → native-id rule as bulkApply: req()/batchUpdate() are raw, so every
     // hand-built id here goes through nid().
     const nid = id => App.backend.rawNid(id);
-    const ids = oldsList.map(o => o.id);
     const projConfig = await api.getConfig();
     const orgName = projConfig.org.replace(/\/$/, "");
     const projUrl = `https://dev.azure.com/${encodeURIComponent(orgName)}/${encodeURIComponent(projConfig.project)}`;
@@ -597,13 +603,7 @@ async function undoParentBatch(oldsList) {
         });
       }
     }
-    if (batchOps.length) {
-      for (let i = 0; i < batchOps.length; i += 200) {
-        await api.batchUpdate(batchOps.slice(i, i + 200));
-      }
-    }
-  } catch(e) {
-    console.error(e);
+    await runBatches(batchOps);
   } finally {
     loadEnd();
     await afterUndo(null);

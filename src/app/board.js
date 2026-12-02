@@ -213,9 +213,10 @@
     const res=await api.pool(ids.map(id=>async()=>{try{await api.updateItem(id,{[field]:val});if(App.state.store.nodes[id])App.state.store.nodes[id][field]=val;return true;}catch(e){return false;}}),6);
     boardBusy=false;loadEnd();
     const ok=res.filter(Boolean).length,fail=res.length-ok;
-    if(ok)pushAction(`move ${ids.length} item(s)`,
-      async()=>{await api.pool(olds.map(o=>async()=>{try{await api.updateItem(o.id,{[field]:(o.old==null?'':o.old)});}catch(e){}}),6);await afterUndo(null);},
-      async()=>{await api.pool(ids.map(id=>async()=>{try{await api.updateItem(id,{[field]:val});}catch(e){}}),6);await afterUndo(null);});
+    const done=olds.filter((_,i)=>res[i]);
+    if(ok)pushAction(`move ${ok} item(s)`,
+      ()=>replayEach(done,o=>api.updateItem(o.id,{[field]:(o.old==null?'':o.old)})),
+      ()=>replayEach(done,o=>api.updateItem(o.id,{[field]:val})));
     setStatus(`moved ${ok} item(s)`+(fail?`, ${fail} failed`:''),!!fail);
     renderBoard();
   }

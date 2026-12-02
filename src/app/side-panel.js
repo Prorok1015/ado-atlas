@@ -1205,7 +1205,7 @@ async function openItem(id){
         if (App.state.cur !== id || phase2Token !== App.state.openToken) return; // switched items — discard stale data
 
         if (fullD && fullD.rev) {
-          if (App.state.store.nodes[id]) {
+          if (App.state.store.nodes[id] && !(App.state.store.nodes[id].rev > fullD.rev)) {   // a save may have landed while this GET was in flight
             App.state.store.nodes[id].rev = fullD.rev;
             renderSidebarHeader(App.state.store.nodes[id]);
           }
