@@ -101,6 +101,7 @@ async function addDependency(fromId, toId) {
       value: { rel: "System.LinkTypes.Dependency-Forward", url: `${proj}/_apis/wit/workitems/${toId}` } },
   ];
   const r = await req("PATCH", `${proj}/_apis/wit/workitems/${fromId}?${API_VERSION}`, ops, "application/json-patch+json");
+  noteRev(r.id, r.rev);
   return { id: r.id, rev: r.rev };
 }
 
@@ -124,7 +125,9 @@ async function removeDependency(fromId, toId) {
       { op: "test", path: "/rev", value: d.rev },
       { op: "remove", path: `/relations/${idx}` },
     ];
-    return await req("PATCH", `${proj}/_apis/wit/workitems/${host}?${API_VERSION}`, ops, "application/json-patch+json");
+    const r = await req("PATCH", `${proj}/_apis/wit/workitems/${host}?${API_VERSION}`, ops, "application/json-patch+json");
+    noteRev(r.id, r.rev);
+    return r;
   }
   const r1 = await tryRemoveFrom(fromId, toId);
   if (r1) return { id: r1.id, rev: r1.rev };
@@ -195,6 +198,7 @@ async function addAttachmentLink(wid, attUrl, name, comment) {
   }];
   const r = await req("PATCH", `${proj}/_apis/wit/workitems/${wid}?${API_VERSION}&$expand=relations`,
     ops, "application/json-patch+json");
+  noteRev(r.id, r.rev);
   return { id: r.id, rev: r.rev, attachments: attachmentsFromRelations(r.relations) };
 }
 
@@ -213,12 +217,36 @@ async function removeAttachmentLink(wid, attUrl) {
   ];
   const r = await req("PATCH", `${proj}/_apis/wit/workitems/${wid}?${API_VERSION}&$expand=relations`,
     ops, "application/json-patch+json");
+  noteRev(r.id, r.rev);
   return { id: r.id, rev: r.rev, attachments: attachmentsFromRelations(r.relations) };
+}
+
+// Every write that bumps an item's rev records the new rev on the cached node, so the
+// next updateItem's /rev test op (C04) doesn't fail against our own previous write.
+function noteRev(wid, rev) {
+  if (wid == null || rev == null || typeof App === "undefined" || !App.state || !App.state.store || !App.state.store.nodes) return;
+  const n = App.state.store.nodes[AdoLib.gidMake ? AdoLib.gidMake('ado', wid) : `ado:${wid}`];
+  if (n && !(n.rev > rev)) n.rev = rev;
+}
+
+// Writes to one item run one at a time: two overlapping saves would otherwise both
+// read the same cached rev and the second would 409 against the first.
+const writeChains = new Map();
+function serialWrite(wid, fn) {
+  const key = String(wid);
+  const p = (writeChains.get(key) || Promise.resolve()).then(fn);
+  const tail = p.catch(() => {});
+  writeChains.set(key, tail);
+  tail.then(() => { if (writeChains.get(key) === tail) writeChains.delete(key); });
+  return p;
 }
 
 // Body shape mirrors the old /api/item PATCH endpoint: friendly aliases
 // (title/state/assigned/iteration/desc/ac/priority/estimate/start/target/due).
-async function updateItem(wid, body, expectedRev) {
+function updateItem(wid, body, expectedRev) {
+  return serialWrite(wid, () => updateItemNow(wid, body, expectedRev));
+}
+async function updateItemNow(wid, body, expectedRev) {
   let wtype = null;
   let targetField = FIELD_REGISTRY.target.ref;
   
@@ -368,6 +396,7 @@ async function updateItem(wid, body, expectedRev) {
   const proj = await projUrl();
   try {
     const d = await req("PATCH", `${proj}/_apis/wit/workitems/${wid}?${API_VERSION}`, ops, "application/json-patch+json");
+    noteRev(d.id, d.rev);
     return { id: d.id, rev: d.rev };
   } catch (e) {
     if (e.message && e.message.includes("409")) {
@@ -534,7 +563,10 @@ async function deleteItem(wid) {
 // Re-parent an item: remove its current Hierarchy-Reverse (parent) link and add
 // a new one. Pass newParentId="" / null to detach (make it a root). Uses a /rev
 // test op so a concurrent edit fails loudly instead of clobbering.
-async function setParent(wid, newParentId) {
+function setParent(wid, newParentId) {
+  return serialWrite(wid, () => setParentNow(wid, newParentId));
+}
+async function setParentNow(wid, newParentId) {
   const proj = await projUrl();
   const d = await req("GET", `${proj}/_apis/wit/workitems/${wid}?${API_VERSION}&$expand=relations`);
   const rels = d.relations || [];
@@ -547,6 +579,7 @@ async function setParent(wid, newParentId) {
   }
   if (ops.length === 1) throw new Error("no parent change");   // nothing to remove and nothing to add
   const r = await req("PATCH", `${proj}/_apis/wit/workitems/${wid}?${API_VERSION}`, ops, "application/json-patch+json");
+  noteRev(r.id, r.rev);
   return { id: r.id, rev: r.rev, parent: (r.fields || {})[FIELD_REGISTRY.parent.ref] || null };
 }
 

@@ -108,7 +108,13 @@ async function batchUpdate(operations) {
   if (!operations || !operations.length) return [];
   const org = await orgUrl();
   const url = `${org}/_apis/wit/$batch?${API_VERSION}`;
-  return await req("POST", url, operations, "application/json");
+  const res = await req("POST", url, operations, "application/json");
+  const vals = res && Array.isArray(res.value) ? res.value : (Array.isArray(res) ? res : []);
+  for (const v of vals) {
+    if (!v || v.code !== 200) continue;
+    try { const b = typeof v.body === "string" ? JSON.parse(v.body) : v.body; if (b) noteRev(b.id, b.rev); } catch (_) {}
+  }
+  return res;
 }
 
 function getFilterFields() {
