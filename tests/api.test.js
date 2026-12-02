@@ -139,6 +139,12 @@ test("isRetryableRequest: retry is allowed for GET, PUT, DELETE, and HEAD", () =
 
 test("isRetryableRequest: retry is NOT allowed for POST", () => {
   assert.strictEqual(global.isRetryableRequest("POST"), false);
+  assert.strictEqual(global.isRetryableRequest("POST", { text: "hi" }, "https://dev.azure.com/o/p/_apis/wit/workItems/5/comments?api-version=7.1-preview.3"), false);
+});
+
+test("isRetryableRequest: read-only POST queries are retried", () => {
+  assert.strictEqual(global.isRetryableRequest("POST", { query: "select" }, "https://dev.azure.com/o/p/_apis/wit/wiql?api-version=7.1"), true);
+  assert.strictEqual(global.isRetryableRequest("POST", { ids: [1] }, "https://dev.azure.com/o/p/_apis/wit/workitemsbatch?api-version=7.1"), true);
 });
 
 test("isRetryableRequest: PATCH with test /rev is retryable", () => {

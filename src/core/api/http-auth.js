@@ -140,9 +140,15 @@ function isBinaryBody(b) {
   return b instanceof ArrayBuffer || b instanceof Blob || (typeof b === "object" && b && ArrayBuffer.isView(b));
 }
 
-function isRetryableRequest(method, body) {
+// These POSTs only read (query bodies too big for a URL), so replaying them is safe.
+const READ_ONLY_POST = /\/_apis\/(wit\/wiql|wit\/workitemsbatch|IdentityPicker\/Identities)\b/i;
+
+function isRetryableRequest(method, body, url) {
   const m = (method || "").toUpperCase();
   if (m === "GET" || m === "PUT" || m === "DELETE" || m === "HEAD") {
+    return true;
+  }
+  if (m === "POST" && url && READ_ONLY_POST.test(url)) {
     return true;
   }
   if (m === "PATCH") {
@@ -177,7 +183,7 @@ async function req(method, url, body, ctype, options) {
       resp = await fetch(url, { method, headers, body: payload, signal: options && options.signal });
     } catch (err) {
       if (err.name === 'AbortError') throw err; // Don't retry user aborts
-      if (attempt < MAX_RETRIES && isRetryableRequest(method, body)) {
+      if (attempt < MAX_RETRIES && isRetryableRequest(method, body, url)) {
         await sleep(Math.min(500 * Math.pow(2, attempt), 8000) + Math.floor(Math.random() * 250));
         continue;
       }
@@ -199,7 +205,7 @@ async function req(method, url, body, ctype, options) {
     }
     // Retry throttling (429) and transient server errors (5xx) with backoff.
     const retryable = resp.status === 429 || (resp.status >= 500 && resp.status < 600);
-    if (retryable && attempt < MAX_RETRIES && isRetryableRequest(method, body)) {
+    if (retryable && attempt < MAX_RETRIES && isRetryableRequest(method, body, url)) {
       await sleep(retryDelay(resp, attempt));
       continue;
     }
