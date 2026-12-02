@@ -25,9 +25,9 @@ project, and a Personal Access Token on first run.
 Click the toolbar icon → a new tab opens. The setup overlay offers two ways to
 authenticate (pick the tab at the top):
 
-- **Microsoft sign-in** *(Entra ID OAuth)* — one click, no token to copy, and it
-  refreshes automatically. Requires a one-time Entra app registration — see
-  [OAUTH-SETUP.md](content/OAUTH-SETUP.md).
+- **Microsoft sign-in** *(Entra ID OAuth)* — one click, no token to copy, work/school
+  accounts only. The sign-in lasts about a day, then the app asks you to sign in
+  again. App registration settings: [OAUTH-SETUP.md](content/OAUTH-SETUP.md).
 - **Token** *(PAT)* — paste a Personal Access Token; zero external setup.
 
 Either way you then pick an **Organization** and **Project**.
@@ -199,8 +199,8 @@ Click any item to open the side editor. Beyond the usual fields:
 | `src/core/lib.js` | Pure, deterministic utility library (WIQL builder, text⇄HTML parser, business hours time math) with zero DOM/Node dependencies. |
 | `src/core/api/` | Centralized REST client architecture for communicating with Azure DevOps (retry backoff, Entra auth, query compilation). |
 | `src/app/` | UI and interactive view state controllers (tree, graph, board, timeline, comment activity, layout customization, undo/redo). |
-| `src/components/` | Reusable, self-contained UI components (LayerManager stacking context, PremiumPaywall dialog, FilterBuilderModal, ProButtonManager). |
-| `src/ai/` | Extensible AI interface abstractions (AITextEditor, AISearchService, AISummarizer), registering Gemini Nano & custom Cloud AI models. |
+| `src/components/` | Reusable, self-contained UI components (LayerManager stacking context, FilterBuilderModal, Roadmap panel, feature catalog). |
+| `src/ai/` | Extensible AI interface abstractions (AITextEditor, AISearchService, AISummarizer), registering Gemini Nano & bring-your-own-key Google Gemini / OpenAI providers. |
 | `src/locales/` | JSON locale dictionaries for translation keys (`en`, `ru`, `de`, `es`, `pseudo`) loaded dynamically by the i18n manager. |
 | `src/styles/` | Modular vanilla CSS styling system derived entirely from unified CSS variable design tokens. |
 | `vendor/` | Third-party UI dependencies: Cytoscape graph rendering engine + Dagre layout plugin. |
@@ -235,10 +235,16 @@ npm test        # or: node tests/lib.test.js
 - **The icon does nothing** — open `chrome://extensions`, click "service worker"
   under the extension card to see its console.
 
+## Roadmap
+
+Everything in ADO Atlas is free. Ideas that are not built yet are listed in
+**Settings → Roadmap & ideas**; if you need one of them, email
+support.ado.atlas@gmail.com.
+
 ## License
 
 **Proprietary — © 2026 Zakhar Lebediuk, all rights reserved.** The source is
 visible for review only; no rights to use, copy, modify, or redistribute it are
 granted. See [LICENSE](LICENSE). Bundled third-party libraries in `vendor/`
 remain under their own MIT licenses — see [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
-For commercial licensing, contact prorok1015@gmail.com.
+For commercial licensing, contact support.ado.atlas@gmail.com.

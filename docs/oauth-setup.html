@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Microsoft sign-in setup — ADO Atlas</title>
-<meta name="description" content="One-time Microsoft Entra ID app registration to use 'Sign in with Microsoft' in ADO Atlas instead of a Personal Access Token.">
+<meta name="description" content="Using 'Sign in with Microsoft' in ADO Atlas, and how its Microsoft Entra ID app registration is set up.">
 <style>
   :root { --bg:#0f1216; --panel:#171c23; --line:#2a323d; --txt:#e6edf3; --muted:#9aa7b4; --accent:#4c8bf5; }
   * { box-sizing:border-box; }
@@ -28,72 +28,91 @@
   <h1>Microsoft sign-in (Entra ID OAuth) — setup</h1>
 
   <p>ADO Atlas can authenticate with <b>Microsoft sign-in</b> instead of a Personal
-     Access Token: you click "Sign in with Microsoft" once, and the extension uses
-     an Entra ID access token that <b>refreshes itself</b> — no token to copy, no
-     expiry to babysit.</p>
+     Access Token. In builds that ship a built-in app registration it is one click:
+     open the <b>Microsoft sign-in</b> tab and press <b>Sign in with Microsoft</b> — nothing
+     to register. Organizations that must use their own registration can still do so under
+     <b>Use my own app registration</b>.</p>
 
-  <p>OAuth requires a <b>one-time app registration</b> in Microsoft Entra ID. It
-     takes ~3 minutes; after that, signing in is one click.</p>
+  <div class="note"><b>Sign-in lasts about a day.</b> Chrome extensions redeem tokens from the
+     extension page, which Microsoft treats as a single-page app, and Entra caps a single-page
+     app's refresh token at <b>24 hours</b>. When it lapses, ADO Atlas shows
+     <i>"Your Microsoft sign-in expired — Sign in again"</i>; unsaved edits are kept, and background
+     notifications pause until you sign in. For long or unattended sessions use a
+     <b>Token (PAT)</b> — it is still the primary, always-works option.</div>
 
   <div class="note"><b>Only for work/school accounts.</b> Azure DevOps OAuth is a Microsoft Entra
-     (work/school) resource — it does not exist for <b>personal Microsoft accounts</b>. If you sign in
-     to <code>dev.azure.com</code> with a personal account (outlook/hotmail/live), use the
-     <b>Token (PAT)</b> tab instead. The PAT method works for any account type.</div>
+     (work/school) resource. If you sign in to <code>dev.azure.com</code> with a personal account
+     (outlook/hotmail/live), use the <b>Token (PAT)</b> tab instead.</div>
 
-  <h2>1. Register an app in Entra ID</h2>
+  <h2>"Need admin approval"</h2>
+  <p>Many company tenants block users from consenting to apps themselves. If you see
+     <i>Need admin approval</i> (<code>AADSTS65001</code>, <code>AADSTS90094</code>,
+     <code>AADSTS90095</code>), either ask your IT admin to grant tenant-wide consent to
+     <b>ADO Atlas</b> (Entra admin center → Enterprise applications → ADO Atlas → Permissions →
+     <b>Grant admin consent</b>), or use a <b>PAT</b>.</p>
+
+  <h2>Registering the app</h2>
+  <p>The extension author does this once for the built-in sign-in; an organization that wants its
+     own registration follows the same steps.</p>
   <ol>
-    <li>Open the <a href="https://portal.azure.com" target="_blank" rel="noopener noreferrer">Azure Portal</a>
-        → <b>Microsoft Entra ID</b> → <b>App registrations</b> → <b>New registration</b>.</li>
-    <li><b>Name:</b> anything (e.g. <code>ADO Atlas</code>).</li>
-    <li><b>Supported account types:</b> <i>Accounts in any organizational directory (multitenant)</i>
-        if you'll use the default <code>organizations</code> tenant. (Single-tenant if you only ever
-        sign in to one organization.)</li>
-    <li><b>Redirect URI:</b> leave blank for now → <b>Register</b>.</li>
+    <li><a href="https://entra.microsoft.com" target="_blank" rel="noopener noreferrer">Microsoft Entra admin center</a>
+        → <b>Identity</b> → <b>Applications</b> → <b>App registrations</b> → <b>New registration</b>.</li>
+    <li><b>Name:</b> <code>ADO Atlas</code> (users see it on the consent screen).</li>
+    <li><b>Supported account types:</b> <i>Accounts in any organizational directory (Any Microsoft
+        Entra ID tenant - Multitenant)</i>. Do <b>not</b> include personal Microsoft accounts — the
+        extension signs in through the <code>organizations</code> endpoint. (An organization's own
+        registration may be single-tenant; then pick <i>Specific tenant ID</i> in the extension.)</li>
+    <li><b>Redirect URI:</b> platform <b>Single-page application (SPA)</b>, value
+        <code>https://&lt;extension-id&gt;.chromiumapp.org/</code> (with the trailing <code>/</code>;
+        the setup screen shows the exact value under <i>Use my own app registration</i>) →
+        <b>Register</b>.<br>
+        It must be the SPA platform: the token request comes from the extension page with an
+        <code>Origin</code> header, and Entra rejects that for <i>Web</i> and <i>Mobile and desktop</i>
+        platforms (<code>AADSTS9002326</code>).</li>
+    <li><b>Authentication:</b> leave implicit grant (access/ID tokens) unchecked and
+        <i>Allow public client flows</i> at <b>No</b> — the SPA platform already allows auth code + PKCE.</li>
+    <li><b>API permissions</b> → <b>Add a permission</b> → <b>Azure DevOps</b> (under <i>Microsoft APIs</i>,
+        or search it under <i>APIs my organization uses</i>) → <b>Delegated permissions</b> →
+        <b>user_impersonation</b> → <b>Add permissions</b>. The default Microsoft Graph
+        <i>User.Read</i> is not used by the extension and can be removed.</li>
+    <li><b>Certificates &amp; secrets:</b> create nothing. The extension is a public client using PKCE;
+        a secret shipped in an extension would not be secret.</li>
+    <li><b>Overview</b> → copy the <b>Application (client) ID</b>.
+      <ul>
+        <li>Author: set it as <code>App.OAUTH_CONFIG.ado.clientId</code> in
+            <code>src/app/oauth-config.js</code> (keep <code>tenant: 'organizations'</code>).</li>
+        <li>Organization: paste it under <b>Use my own app registration</b> in the extension.</li>
+      </ul></li>
+    <li>(Recommended for the built-in app) <b>Branding &amp; properties</b>: add a home page and the
+        <a href="privacy.html">privacy policy</a> URL, and complete <b>publisher verification</b>. Some
+        tenants allow user consent only for verified publishers, so this reduces admin-approval blocks.</li>
   </ol>
 
-  <h2>2. Add the redirect URI</h2>
-  <ol>
-    <li>Open the extension, go to <b>Microsoft sign-in</b>, and <b>copy the Redirect URI</b>
-        it shows (looks like <code>https://&lt;extension-id&gt;.chromiumapp.org/</code>).</li>
-    <li>In the app registration → <b>Authentication</b> → <b>Add a platform</b> → <b>Mobile and
-        desktop applications</b> → add a <b>custom redirect URI</b> with that exact value → <b>Configure</b>.</li>
-    <li>(Recommended) On the same page set <b>Allow public client flows</b> to <b>Yes</b> and save.
-        The extension is a public client using PKCE — there is <b>no client secret</b>.</li>
-  </ol>
-
-  <div class="note"><b>Why chromiumapp.org?</b> This redirect address is intercepted by Chrome to
-     capture the sign-in result; it is required by <code>chrome.identity</code> and cannot be a
-     website. The extension shows you the exact value to register.</div>
-
-  <h2>3. Grant Azure DevOps permission</h2>
-  <ol>
-    <li>App registration → <b>API permissions</b> → <b>Add a permission</b> → <b>Azure DevOps</b>
-        → <b>Delegated permissions</b> → check <b>user_impersonation</b> → <b>Add permissions</b>.</li>
-    <li>If your tenant requires admin approval, click <b>Grant admin consent</b> (or an admin approves
-        at first sign-in).</li>
-  </ol>
-
-  <h2>4. Connect the extension</h2>
-  <ol>
-    <li>App registration → <b>Overview</b> → copy the <b>Application (client) ID</b>.</li>
-    <li>In the extension's <b>Microsoft sign-in</b> tab, paste the <b>Application (client) ID</b> and pick the
-        <b>Account type / tenant</b>: <i>Work or school account</i> (<code>organizations</code>) or
-        <i>Specific tenant ID</i> (paste a tenant GUID to pin one organization). Personal accounts
-        aren't offered — Azure DevOps OAuth doesn't support them.</li>
-    <li>Click <b>Sign in with Microsoft</b>, complete the prompt and consent.</li>
-    <li>Pick your <b>organization</b> and <b>project</b> (they auto-populate after sign-in) → <b>Save &amp; Connect</b>.</li>
-  </ol>
+  <h2>Extension IDs: register both redirect URIs</h2>
+  <p>The redirect URI contains the extension's ID. The Chrome Web Store item has a fixed ID; an
+     <b>unpacked dev build gets a different ID</b> unless <code>manifest.json</code> has a
+     <code>"key"</code> set to the store item's public key (Chrome Web Store Developer Dashboard →
+     the item → <b>Package</b> → <b>View public key</b>). Add both URIs to the same SPA platform:</p>
+  <ul>
+    <li><code>https://&lt;store-extension-id&gt;.chromiumapp.org/</code></li>
+    <li><code>https://&lt;dev-extension-id&gt;.chromiumapp.org/</code> (from <code>chrome://extensions</code>,
+        or the setup screen of the unpacked build)</li>
+  </ul>
 
   <h2>Troubleshooting</h2>
   <ul>
-    <li><b>The Redirect URI depends on the extension's ID.</b> A published Web Store extension has a
-        stable ID, so register it once. An unpacked dev build gets a new ID per machine unless pinned
-        with a <code>key</code> in <code>manifest.json</code> — the setup screen always shows the current value.</li>
-    <li><b><code>AADSTS50011</code> / redirect mismatch:</b> the URI in Entra must match the one shown in
-        the extension exactly (including the trailing <code>/</code>).</li>
-    <li><b><code>AADSTS65001</code> / consent required:</b> grant admin consent in step 3, or have an admin approve.</li>
+    <li><b><code>AADSTS50011</code> / redirect mismatch:</b> the URI in Entra must match the extension's
+        exactly, including the trailing <code>/</code>. Usually a dev build with a different ID.</li>
+    <li><b><code>AADSTS9002326</code> or <code>AADSTS7000218</code>:</b> the redirect URI is under the wrong
+        platform — move it to <b>Single-page application</b>.</li>
+    <li><b><code>AADSTS700084</code>:</b> the 24-hour refresh limit; the extension asks you to sign in again.</li>
+    <li><b><code>AADSTS50020</code> / <code>AADSTS500200</code>:</b> a personal or other-tenant account —
+        use your work account, or a PAT.</li>
+    <li><b>Guest in another tenant:</b> if your Azure DevOps organization belongs to a tenant where you are
+        a guest, open <b>Use my own app registration</b>, leave the client ID empty and choose
+        <b>Specific tenant ID</b> with that tenant's ID.</li>
     <li><b>Org not listed after sign-in:</b> make sure your account is a member of the Azure DevOps
-        organization and that the org allows Entra-based access.</li>
+        organization and that the organization is connected to Microsoft Entra ID.</li>
   </ul>
 
   <p>Tokens (access + refresh) are stored locally and sent only to

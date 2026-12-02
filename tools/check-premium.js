@@ -1,13 +1,14 @@
-// Guards the premium feature registry. ProCatalog (src/components/pro-catalog.js) is the
-// single place a feature is declared — tier, status, copy, group. Everything else derives
-// from it. This check exists because every way of getting it wrong fails SILENTLY:
+// Guards the feature registry while billing is paused. ProCatalog (src/components/pro-catalog.js)
+// is the single place a feature is declared; the Roadmap panel and the (dormant) entitlement
+// code derive from it. Invariants checked here:
 //
-//   feature used in markup but not declared  -> getTier() defaults it to 'pro'; nobody chose that
-//   a tier that isn't free/preview/pro       -> silently treated as 'pro'
-//   pitch keys that don't exist in en.json   -> the paywall renders a blank title
-//   a theme pointing at a missing feature    -> its badge and gate quietly do the wrong thing
+//   - every declaration is complete and well-formed (tier, status, en.json strings);
+//   - MONETIZATION_ENABLED is off and every feature resolves to tier 'free' — nothing gated;
+//   - no purchase / badge UI is wired back in (data-pro-feature, PremiumPaywall, pro-glow);
+//   - every theme pointing at a feature points at a declared one.
 //
-// None of it throws, none of it shows up in a smoke test. So it is checked here.
+// Chrome Web Store rejects listings that advertise features which do not work, so a stray
+// PRO badge or paywall is a release blocker, not a cosmetic bug.
 const fs = require("fs");
 const path = require("path");
 
@@ -17,6 +18,16 @@ const read = p => fs.readFileSync(path.join(root, p), "utf8");
 const catalog = require(path.join(root, "src/components/pro-catalog.js"));
 const en = JSON.parse(read("src/locales/en.json"));
 const errors = [];
+
+function listJs(dir) {
+  const out = [];
+  for (const e of fs.readdirSync(path.join(root, dir), { withFileTypes: true })) {
+    const rel = dir + "/" + e.name;
+    if (e.isDirectory()) out.push(...listJs(rel));
+    else if (e.name.endsWith(".js")) out.push(rel);
+  }
+  return out;
+}
 
 const TIERS = ["free", "preview", "pro"];
 const STATUSES = ["planned", "stub", "partial", "live"];
@@ -35,40 +46,55 @@ for (const g of catalog.GROUPS) {
     if (!STATUSES.includes(f.status)) {
       errors.push(`feature "${f.key}": status "${f.status}" is not one of ${STATUSES.join(" / ")}`);
     }
-    for (const k of ["titleKey", "descKey", "pitchTitleKey", "pitchDescKey"]) {
-      if (f[k] && !en[f[k]]) errors.push(`feature "${f.key}": ${k} "${f[k]}" is missing from en.json`);
-    }
-    // A pitch is all-or-nothing: half of one renders a blank line in the paywall.
-    if (!!f.pitchTitleKey !== !!f.pitchDescKey) {
-      errors.push(`feature "${f.key}": pitchTitleKey and pitchDescKey must be declared together`);
+    for (const k of ["titleKey", "descKey"]) {
+      if (!f[k]) errors.push(`feature "${f.key}": ${k} is missing`);
+      else if (!en[f[k]]) errors.push(`feature "${f.key}": ${k} "${f[k]}" is missing from en.json`);
     }
   }
 }
 
-// ---- 2. everything that USES a feature key refers to one that exists -----------------------
-const usages = [];
-for (const m of read("index.html").matchAll(/data-pro-feature="(\w+)"/g)) {
-  usages.push({ key: m[1], where: "index.html (data-pro-feature)" });
+// ---- 2. nothing is gated ------------------------------------------------------------------
+if (catalog.MONETIZATION_ENABLED !== false) {
+  errors.push("ProCatalog.MONETIZATION_ENABLED must be false — there is no billing, so nothing may be gated");
 }
+for (const k of [...catalog.keys(), "__undeclared__"]) {
+  if (catalog.tier(k) !== "free") errors.push(`feature "${k}": effective tier is "${catalog.tier(k)}", expected "free"`);
+}
+
+// ---- 2b. no upsell copy in any locale --------------------------------------------------------
+for (const lang of ["en", "de", "es", "ru"]) {
+  const dict = JSON.parse(read(`src/locales/${lang}.json`));
+  for (const [k, v] of Object.entries(dict)) {
+    if (/\bPRO\b|\bPro\b|coming soon|\$\d/.test(v)) errors.push(`src/locales/${lang}.json: "${k}" still advertises a paid tier: ${JSON.stringify(v)}`);
+  }
+}
+
+// ---- 3. no purchase / badge UI is wired back in --------------------------------------------
+const uiFiles = ["index.html", ...listJs("src")];
+for (const file of uiFiles) {
+  const text = read(file);
+  if (/data-pro-feature/.test(text) && !file.endsWith("pro-button-manager.js")) {
+    errors.push(`${file}: data-pro-feature is back — features are not badged or gated`);
+  }
+  if (/PremiumPaywall\s*\.\s*open|BUY_URL|#pricing/.test(text)) {
+    errors.push(`${file}: a paywall / purchase entry point is back`);
+  }
+  if (/class="[^"]*\bpro-(glow|preview)\b/.test(text)) {
+    errors.push(`${file}: a pro-glow / pro-preview class is hardcoded in markup`);
+  }
+}
+if (fs.existsSync(path.join(root, "src/components/premium-paywall.js"))) {
+  errors.push("src/components/premium-paywall.js is back — the paywall was removed");
+}
+
+// ---- 4. themes refer to declared features -------------------------------------------------
 for (const m of read("src/app/settings.js").matchAll(/feature:\s*'(\w+)'/g)) {
-  usages.push({ key: m[1], where: "settings.js (THEMES)" });
-}
-for (const m of read("src/components/premium-paywall.js").matchAll(/\{\s*key:\s*'(\w+)',\s*icon:/g)) {
-  if (m[1] !== "ui") usages.push({ key: m[1], where: "premium-paywall.js (BENEFITS)" });
-}
-for (const u of usages) {
-  if (!catalog.has(u.key)) {
-    errors.push(`${u.where}: "${u.key}" is not declared in ProCatalog — getTier() would silently default it to 'pro'`);
-  }
+  if (!catalog.has(m[1])) errors.push(`settings.js (THEMES): "${m[1]}" is not declared in ProCatalog`);
 }
 
-// ---- 3. the old per-module registries are really gone --------------------------------------
-// If one comes back, the drift this file exists to prevent comes back with it.
+// ---- 5. the old per-module registries are really gone --------------------------------------
 if (/const\s+TIERS\s*=/.test(read("src/components/pro-button-manager.js"))) {
   errors.push("pro-button-manager.js: a local TIERS table is back — tiers belong in ProCatalog only");
-}
-if (/const\s+FEATURES\s*=\s*\{/.test(read("src/components/premium-paywall.js"))) {
-  errors.push("premium-paywall.js: a local FEATURES table is back — pitch copy belongs in ProCatalog only");
 }
 if (/const\s+CATALOG\s*=\s*\[/.test(read("src/components/pro-features.js"))) {
   errors.push("pro-features.js: a local CATALOG is back — the feature list belongs in ProCatalog only");
@@ -79,9 +105,7 @@ if (errors.length) {
   process.exit(1);
 }
 
-const byTier = {};
-for (const k of catalog.keys()) { const t = catalog.tier(k); byTier[t] = (byTier[t] || 0) + 1; }
+const planned = catalog.roadmap().reduce((n, g) => n + g.items.length, 0);
 const live = catalog.keys().filter(k => catalog.isLive(k));
-console.log(`Premium registry check OK (${catalog.keys().length} features: ` +
-  Object.entries(byTier).map(([t, n]) => `${n} ${t}`).join(", ") +
-  `; live: ${live.join(", ") || "none"})`);
+console.log(`Feature registry check OK (${catalog.keys().length} features, all free; ` +
+  `live: ${live.length}, on the roadmap: ${planned})`);

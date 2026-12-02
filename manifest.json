@@ -2,20 +2,15 @@
   "manifest_version": 3,
   "default_locale": "en",
   "name": "__MSG_appName__",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "description": "__MSG_appDesc__",
   "author": "Zakhar Lebediuk",
   "homepage_url": "https://prorok1015.github.io/ado-atlas/",
-  "permissions": ["storage", "identity", "alarms", "notifications", "tabs"],
+  "permissions": ["storage", "identity", "alarms", "notifications"],
   "host_permissions": [
     "https://dev.azure.com/*",
     "https://app.vssps.visualstudio.com/*",
-    "https://login.microsoftonline.com/*",
-    "https://api.github.com/*",
-    "https://github.com/*",
-    "https://api.linear.app/*",
-    "https://linear.app/*",
-    "https://www.google-analytics.com/*"
+    "https://login.microsoftonline.com/*"
   ],
   "optional_host_permissions": [
     "https://generativelanguage.googleapis.com/*",
@@ -25,7 +20,7 @@
     "service_worker": "background.js"
   },
   "content_security_policy": {
-    "extension_pages": "default-src 'self'; script-src 'self'; object-src 'none'; connect-src https://dev.azure.com https://app.vssps.visualstudio.com https://login.microsoftonline.com https://api.github.com https://github.com https://api.linear.app https://linear.app https://generativelanguage.googleapis.com https://api.openai.com https://www.google-analytics.com; img-src 'self' data: blob: https://dev.azure.com https://*.visualstudio.com https://avatars.githubusercontent.com https://uploads.linear.app; style-src 'self' 'unsafe-inline'"
+    "extension_pages": "default-src 'self'; script-src 'self'; object-src 'none'; connect-src https://dev.azure.com https://app.vssps.visualstudio.com https://login.microsoftonline.com https://generativelanguage.googleapis.com https://api.openai.com; img-src 'self' data: blob: https://dev.azure.com https://*.visualstudio.com; style-src 'self' 'unsafe-inline'"
   },
   "action": {
     "default_title": "ADO Atlas",

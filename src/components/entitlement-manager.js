@@ -2,15 +2,11 @@
   'use strict';
 
   // EntitlementManager: single source of truth for the user's subscription tier
-  // (Free / Pro / Team). It only READS cached state synchronously; the heavy
-  // lifting (license activation / daily validation) talks to the Go backend and
-  // is filled in at Stage 2 — for now these are stubs.
+  // (Free / Pro / Team). Billing is paused (see ProCatalog.MONETIZATION_ENABLED): every
+  // feature is free, and there is no activation flow. Kept so billing can return later.
   //
   // NOTE: this is the billing/premium gate. The unrelated per-item "follow"
   // feature lives in FollowManager (components/follow-manager.js).
-
-  // Localized string helper (guarded: degrades to the English fallback if i18n not ready).
-  const L = (k, fallback, p) => (typeof window !== 'undefined' && window.i18n) ? window.i18n.t(k, p) : fallback;
 
   const STORAGE_KEY = 'entitlement';
   const GRACE_DAYS = 7;
@@ -56,13 +52,6 @@
     getTier() { return this._devForcePro ? 'pro' : this._state.tier; },
     getStatus() { return this._state.status; },
     getExpiry() { return this._state.expires_at; },
-
-    // STUB (Stage 2): POST /api/license/activate {license_key, installation_id}
-    // to the Go backend, then persist the returned entitlement and notify.
-    async activate(licenseKey) {
-      void licenseKey;
-      throw new Error(L('entitlement.activationUnavailable', 'Premium activation is not available yet — coming soon.'));
-    },
 
     // STUB (Stage 2): POST /api/license/validate; invoked from the background
     // alarm. On network error it MUST NOT downgrade (grace period covers it).
@@ -127,14 +116,20 @@
       this._listeners.forEach(cb => { try { cb(this); } catch (e) { console.error(e); } });
     },
 
-    // Gate helper: returns true if the feature is allowed. Otherwise opens the
-    // paywall and returns false, so callers read like: `if (!EM.gate('x')) return;`
-    gate(feature) {
+    // Silent test, no side effects — what guards use. Effective tiers come from ProCatalog,
+    // which reports 'free' for everything while billing is paused, so this is always true.
+    isEntitled(feature) {
+      const cat = global.ProCatalog;
+      const tier = cat ? cat.tier(feature) : 'free';
+      if (tier === 'free') return true;
       if (this.isPro()) return true;
-      // Free Preview: if the feature is marked as preview in the manager, allow it
-      if (global.ProButtonManager && global.ProButtonManager.isPreview(feature)) return true;
-      if (global.PremiumPaywall) global.PremiumPaywall.open(feature);
-      return false;
+      return tier === 'preview';
+    },
+
+    // `if (!EM.gate('x')) return;` at a feature's entry point. There is no paywall any more,
+    // so a non-entitled call simply returns false (unreachable while billing is paused).
+    gate(feature) {
+      return this.isEntitled(feature);
     }
   };
 

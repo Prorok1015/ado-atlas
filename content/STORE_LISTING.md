@@ -58,11 +58,14 @@ Filters and bulk actions
 
 Privacy first
 • Your token and data never leave your device, except requests to your own Azure
-  DevOps, configured cloud AI endpoints (if keys are provided), and Google Analytics (only if you explicitly opt-in).
+  DevOps, Google Gemini or OpenAI (only if you add your own API key), and Google Analytics (only if you explicitly opt-in).
 • Opt-in anonymous usage telemetry helps us improve the extension; it collects no work-item data or credentials, and is off by default.
 • Files you attach go straight to your Azure DevOps; the extension keeps no
   local copy of the bytes.
 • A PAT-expiry countdown reminds you before your token lapses.
+
+Everything is free — there are no paid tiers. Ideas that are not built yet are
+listed under Settings → Roadmap & ideas; email support.ado.atlas@gmail.com if you need one.
 
 ADO Atlas is an independent project and is not affiliated with or endorsed by
 Microsoft. "Azure DevOps" is a trademark of Microsoft Corporation.
@@ -101,7 +104,7 @@ Azure DevOps REST API directly with the user's Personal Access Token.
 - **Host permission `https://login.microsoftonline.com/*`** — Microsoft sign-in
   only: completes the OAuth (PKCE) sign-in and refreshes the access token. Not
   contacted when the user authenticates with a PAT.
-- **alarms** — Power background alarms to periodically trigger checks for notifications and subscription updates.
+- **alarms** — Power background alarms to periodically trigger checks for notifications.
 - **notifications** — Displays rich OS-level desktop notifications when the user is mentioned in a work item or when updates occur on followed items.
 - **Host permission `https://generativelanguage.googleapis.com/*`** — Connects directly to the Google Gemini API to run advanced semantic query parsing when cloud AI provider is selected.
 - **Host permission `https://api.openai.com/*`** — Connects directly to the OpenAI API to run advanced semantic query parsing when cloud AI provider is selected.

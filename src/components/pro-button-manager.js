@@ -41,6 +41,12 @@
       if (!feature) return;
 
       const tier = this.getTier(feature);
+      if (tier === 'free') {
+        el.classList.remove('pro-glow', 'pro-preview');
+        const old = el.querySelector('.pro-badge-auto');
+        if (old) old.remove();
+        return;
+      }
       const isPreview = tier === 'preview';
       const cssClass = isPreview ? 'pro-preview' : 'pro-glow';
 

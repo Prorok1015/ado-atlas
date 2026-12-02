@@ -727,6 +727,63 @@
     return t.trim();
   }
 
+  // ---- Test Case steps (Microsoft.VSTS.TCM.Steps XML) ----
+  // Regex tokenizer, not DOMParser: lib.js must run in Node and the service worker.
+  // Step text is HTML escaped inside XML; it goes HTML -> markdown -> mdToHtml, the same
+  // escape-first path the description preview uses, so no step markup reaches innerHTML raw.
+  // Steps after a <compref> are nested inside it in the XML but ADO numbers them flat.
+  function xmlUnesc(s) {
+    // Single pass so "&amp;lt;" decodes to the text "&lt;", not to "<".
+    return String(s).replace(/&(lt|gt|quot|apos|amp|#(\d+)|#x([0-9a-fA-F]+));/g, (m, n, dec, hex) => {
+      if (dec || hex) {
+        const cp = dec ? parseInt(dec, 10) : parseInt(hex, 16);
+        return cp > 0 && cp <= 0x10ffff ? String.fromCodePoint(cp) : "";
+      }
+      return { lt: "<", gt: ">", quot: "\"", apos: "'", amp: "&" }[n];
+    });
+  }
+  function stepTextToHtml(raw, formatted) {
+    const text = xmlUnesc(raw || "");
+    if (!formatted) return text.trim() ? htmlEsc(text.trim()).replace(/\r?\n/g, "<br>") : "";
+    const md = htmlToMarkdown(text.replace(/<(script|style)\b[\s\S]*?<\/\1\s*>/gi, ""));
+    return md ? mdToHtml(md, { allowImages: false }) : "";
+  }
+  function parseTestSteps(xml) {
+    const out = [];
+    if (!xml || typeof xml !== "string") return out;
+    const TOKEN_RE = /<(\/?)(step|compref|parameterizedString)\b([^>]*?)(\/?)>/gi;
+    const attr = (attrs, name) => {
+      const m = new RegExp("\\b" + name + "\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)')", "i").exec(attrs);
+      return m ? (m[1] != null ? m[1] : m[2]) : "";
+    };
+    let cur = null, strAt = -1, strFormatted = true, m;
+    while ((m = TOKEN_RE.exec(xml))) {
+      const closing = !!m[1], tag = m[2].toLowerCase(), attrs = m[3], selfClosing = !!m[4];
+      if (tag === "compref") {
+        if (closing) continue;
+        const ref = parseInt(attr(attrs, "ref"), 10);
+        out.push({ index: out.length + 1, kind: "shared", sharedId: Number.isFinite(ref) ? ref : null, action: "", expected: "" });
+        cur = null;
+      } else if (tag === "step") {
+        if (closing) { cur = null; continue; }
+        cur = { index: out.length + 1, kind: "step", sharedId: null, action: "", expected: "", strings: 0 };
+        out.push(cur);
+        if (selfClosing) cur = null;
+      } else if (cur) {
+        if (!closing && selfClosing) cur.strings++;
+        else if (!closing) { strAt = TOKEN_RE.lastIndex; strFormatted = attr(attrs, "isformatted").toLowerCase() !== "false"; }
+        else if (strAt >= 0) {
+          const html = stepTextToHtml(xml.slice(strAt, m.index), strFormatted);
+          if (cur.strings === 0) cur.action = html;
+          else if (cur.strings === 1) cur.expected = html;
+          cur.strings++;
+          strAt = -1;
+        }
+      }
+    }
+    return out.map(({ strings, ...s }) => s);
+  }
+
   // ---- OAuth (Microsoft Entra ID) URL/encoding helpers ----
   // Pure pieces of the PKCE flow; the crypto + chrome.identity bits live in api.js.
 
@@ -866,6 +923,35 @@
       return NaN;
     }
     return result;
+  }
+
+  // ---- Board "by State" column layout ----
+  // defaultOrder is the orderStates() result; pref = { order: [...], hidden: [...] } saved per
+  // project. Saved states come first in saved order, the rest keep their default placement
+  // after them; saved entries for states no longer present are ignored (not dropped from the pref).
+  function resolveBoardColumns(defaultOrder, pref) {
+    const known = new Set(defaultOrder);
+    const saved = pref && Array.isArray(pref.order) ? pref.order : [];
+    const hiddenSet = new Set(pref && Array.isArray(pref.hidden) ? pref.hidden : []);
+    const seen = new Set();
+    const order = [];
+    saved.filter(s => known.has(s)).concat(defaultOrder).forEach(s => {
+      if (!seen.has(s)) { seen.add(s); order.push(s); }
+    });
+    return {
+      order,
+      visible: order.filter(s => !hiddenSet.has(s)),
+      hidden: order.filter(s => hiddenSet.has(s)),
+    };
+  }
+  function moveBoardColumn(order, state, delta) {
+    const out = order.slice();
+    const i = out.indexOf(state);
+    const j = i + delta;
+    if (i < 0 || j < 0 || j >= out.length) return out;
+    out.splice(i, 1);
+    out.splice(j, 0, state);
+    return out;
   }
 
   // ---- Global / composite work-item ids (BACKEND_PROVIDER_SPEC §13.1) ----
@@ -1711,10 +1797,10 @@
     return titles;
   }
 
-  return { formatMessage, wiqlQuote, buildClauses, parseOperatorValue, htmlEsc, htmlUnesc, htmlToText, textToHtml, htmlToMarkdown, businessSeconds, patDaysLeft, mdToHtml, highlightCode,
+  return { formatMessage, wiqlQuote, buildClauses, parseOperatorValue, htmlEsc, htmlUnesc, htmlToText, textToHtml, htmlToMarkdown, parseTestSteps, businessSeconds, patDaysLeft, mdToHtml, highlightCode,
            highlightRegistry, langAliases, langMeta,
            base64UrlEncode, oauthAuthorizeUrl, oauthTokenBody, parseRedirectParams, timeExprToMath, evaluateMath,
-           gidMake, gidNative, gidProvider, generateBurndownData, calculateSprintVelocity, calculateTeamThroughput,
+           gidMake, gidNative, gidProvider, resolveBoardColumns, moveBoardColumn, generateBurndownData, calculateSprintVelocity, calculateTeamThroughput,
            isCompletedState, isInProgressState,
            _longestStreak, _currentStreak, _consecutiveWeeks, calculatePlayerStats, calculateXPAndLevel, calculateAchievements, calculateSprintHealth, generateSparklinePoints,
            calculateRaidBoss, calculateFlowCombo, calculateSeasonalTitles };

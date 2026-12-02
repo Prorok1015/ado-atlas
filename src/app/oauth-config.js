@@ -19,10 +19,17 @@
       clientId: 'YOUR_LINEAR_CLIENT_ID',
     },
     ado: {
-      // Register App in Azure Portal → Entra ID → App registrations
-      // Redirect URI: chrome.identity.getRedirectURL()
+      // Multitenant Entra app, "Single-page application" platform — see docs/oauth-setup.html.
+      // 'organizations', not 'common': Azure DevOps OAuth is for work/school accounts only.
       clientId: 'YOUR_ADO_CLIENT_ID',
-      tenant: 'common',
+      tenant: 'organizations',
     },
+  };
+
+  // UI that depends on a shipped client ID stays hidden until a real one replaces the placeholder.
+  App.hasOAuthClientId = function (provider) {
+    const cfg = App.OAUTH_CONFIG[provider];
+    const id = cfg && cfg.clientId;
+    return !!id && !/^YOUR_/.test(id);
   };
 })(typeof window !== 'undefined' ? window : global);

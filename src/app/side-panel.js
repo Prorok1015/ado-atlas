@@ -49,10 +49,11 @@ function lockSidebar(lock){
   if(tagsEditor&&tagsEditor.setDisabled)tagsEditor.setDisabled(lock);
 }
 
-const LAZY_GROUPS = new Set(['desc', 'ac', 'tags', 'attachments', 'deps', 'area', 'storypoints', 'remaining', 'completed', 'activity', 'risk', 'valuearea']);
+const LAZY_GROUPS = new Set(['desc', 'ac', 'steps', 'tags', 'attachments', 'deps', 'area', 'storypoints', 'remaining', 'completed', 'activity', 'risk', 'valuearea']);
 const HEAVY_FIELD_MAP = {
   desc: [api.FIELD_REGISTRY.desc.ref],
   ac: [api.FIELD_REGISTRY.ac.ref],
+  steps: [api.FIELD_REGISTRY.steps.ref],
   tags: [api.FIELD_REGISTRY.tags.ref],
   area: [api.FIELD_REGISTRY.area.ref],
   storypoints: [api.FIELD_REGISTRY.storypoints.ref],
@@ -125,7 +126,7 @@ async function ensureFieldLoaded(groupId) {
   const id = App.state.cur;
   const myToken = App.state.openToken;                      // capture to detect stale responses
   const fieldKeyMap = {
-    desc: 'desc', ac: 'ac', tags: 'tags', area: 'area',
+    desc: 'desc', ac: 'ac', steps: 'steps', tags: 'tags', area: 'area',
     storypoints: 'storypoints', remaining: 'remaining', completed: 'completed',
     activity: 'activity', risk: 'risk', valuearea: 'valuearea'
   };
@@ -182,6 +183,10 @@ async function ensureFieldLoaded(groupId) {
         el.style.display = d.has_ac ? 'block' : 'none';
         el.classList.remove('loading-skeleton');
       }
+    }
+    if (groupId === 'steps') {
+      renderTestSteps(d.steps, d.url);
+      App.state.orig._loaded_steps = true;
     }
     if (groupId === 'tags') {
       if (tagsEditor) tagsEditor.set(d.tags || '', /*silent*/true);
@@ -557,6 +562,63 @@ function renderSidebarHeader(d) {
     `<span id="s_rev" style="color:var(--muted);font-weight:400;font-size:11px;margin-left:4px;">${d.rev ? 'rev' + d.rev : ''}</span>`;
 }
 
+// Read-only Test Case steps table. Cell HTML comes from AdoLib.parseTestSteps (escape-first
+// mdToHtml); everything else is built with textContent.
+function renderTestSteps(xml, itemUrl) {
+  const box = $('s_steps');
+  if (!box) return;
+  const t = (k, p) => window.i18n.t(k, p);
+  const edit = $('s_steps_edit');
+  if (edit) {
+    if (itemUrl) edit.href = itemUrl;
+    edit.style.display = itemUrl ? '' : 'none';
+  }
+  const steps = AdoLib.parseTestSteps(xml);
+  box.textContent = '';
+  if (!steps.length) {
+    const empty = document.createElement('div');
+    empty.className = 'ts-empty';
+    empty.textContent = t('side.steps.empty');
+    box.appendChild(empty);
+    return;
+  }
+  const table = document.createElement('table');
+  table.className = 'ts-table';
+  table.innerHTML = `<thead><tr><th class="ts-num">#</th><th>${htmlEsc(t('side.steps.action'))}</th><th>${htmlEsc(t('side.steps.expected'))}</th></tr></thead><tbody></tbody>`;
+  const body = table.tBodies[0];
+  steps.forEach(s => {
+    const tr = body.insertRow();
+    const num = tr.insertCell();
+    num.className = 'ts-num';
+    num.textContent = s.index;
+    if (s.kind === 'shared') {
+      tr.className = 'ts-shared';
+      const cell = tr.insertCell();
+      cell.colSpan = 2;
+      const label = t('side.steps.shared', { id: s.sharedId != null ? s.sharedId : '?' });
+      if (s.sharedId == null) { cell.textContent = label; return; }
+      const gid = App.backend.gid(s.sharedId);
+      const a = document.createElement('a');
+      a.href = '#';
+      a.textContent = label;
+      a.title = t('side.steps.openShared.title');
+      a.onclick = e => { e.preventDefault(); openItem(gid); };
+      cell.appendChild(a);
+      const node = App.state.store.nodes[gid];
+      if (node && node.title) {
+        const title = document.createElement('span');
+        title.className = 'ts-shared-title';
+        title.textContent = node.title;
+        cell.appendChild(title);
+      }
+      return;
+    }
+    tr.insertCell().innerHTML = s.action;
+    tr.insertCell().innerHTML = s.expected;
+  });
+  box.appendChild(table);
+}
+
 async function openItem(id){
   if (id != null && !String(id).includes(':')) {
     id = App.backend.gid(id);
@@ -663,7 +725,7 @@ async function openItem(id){
   if (side) {
     // Purge any existing dynamic groups from the DOM first
     side.querySelectorAll('.sgroup').forEach(el => {
-      if (['area', 'storypoints', 'remaining', 'completed', 'risk', 'valuearea', 'start_target', 'due', 'estimate', 'time_in_state', 'activity', 'desc', 'ac'].includes(el.dataset.sg) || el.dataset.sg.startsWith('cust:')) {
+      if (['area', 'storypoints', 'remaining', 'completed', 'risk', 'valuearea', 'start_target', 'due', 'estimate', 'time_in_state', 'activity', 'desc', 'ac', 'steps'].includes(el.dataset.sg) || el.dataset.sg.startsWith('cust:')) {
         el.remove();
       }
     });
@@ -677,6 +739,7 @@ async function openItem(id){
   // Determine which groups exist
   const hasDesc = refNames.has("System.Description") || refNames.has("Microsoft.VSTS.TCM.ReproSteps");
   const hasAc = refNames.has("Microsoft.VSTS.Common.AcceptanceCriteria");
+  const hasSteps = refNames.has(api.FIELD_REGISTRY.steps.ref);
   const hasArea = refNames.has("System.AreaPath");
   const hasActivity = refNames.has("Microsoft.VSTS.Common.Activity");
   
@@ -727,6 +790,16 @@ async function openItem(id){
         allowMentions: true,
         onInput: refreshDirty
       });
+    }
+
+    // 2b. Test steps (read-only table)
+    if (hasSteps) {
+      const div = document.createElement('div');
+      div.className = 'sgroup';
+      div.dataset.sg = 'steps';
+      div.innerHTML = `<div class="ts-hdr"><label data-i18n="side.steps.title"></label><a id="s_steps_edit" class="ts-edit" target="_blank" rel="noopener noreferrer" data-i18n="side.steps.editInAdo"></a></div><div id="s_steps" class="ts-wrap"></div>`;
+      div.querySelectorAll('[data-i18n]').forEach(el => { el.textContent = window.i18n.t(el.dataset.i18n); });
+      side.appendChild(div);
     }
 
     // 3. Area Path Group
@@ -1140,6 +1213,8 @@ async function openItem(id){
     .filter(cf => !api.isCoreField(cf.referenceName) && cf.isOnForm)
     .map(cf => ({ id: 'cust:' + cf.referenceName, formGroup: cf.formGroup, fieldType: cf.type }));
 
+  // Saved layouts that predate the steps table get it auto-placed like a newly discovered field.
+  if (hasSteps) customFieldIds.push({ id: 'steps', formGroup: null, fieldType: 'html' });
   const offFormFields = fields.filter(f => !f.isOnForm).map(f => 'cust:' + f.referenceName);
   loadSideLayout(activeWType, offFormFields, customFieldIds);
   applySideLayout(activeWType);
@@ -1192,6 +1267,7 @@ async function openItem(id){
     let fieldsToFetch = [];
     let needRelations = false;
     activeLazyGroups.forEach(g => {
+      if (g === 'steps' && !hasSteps) return;
       if (HEAVY_FIELD_MAP[g]) fieldsToFetch.push(...HEAVY_FIELD_MAP[g]);
       if (g === 'deps' || g === 'attachments') needRelations = true;
     });
@@ -1205,7 +1281,7 @@ async function openItem(id){
         if (App.state.cur !== id || phase2Token !== App.state.openToken) return; // switched items — discard stale data
 
         if (fullD && fullD.rev) {
-          if (App.state.store.nodes[id]) {
+          if (App.state.store.nodes[id] && !(App.state.store.nodes[id].rev > fullD.rev)) {   // a save may have landed while this GET was in flight
             App.state.store.nodes[id].rev = fullD.rev;
             renderSidebarHeader(App.state.store.nodes[id]);
           }
@@ -1228,6 +1304,10 @@ async function openItem(id){
             $('editor_ac_container').style.display = fullD.has_ac ? 'block' : 'none';
             $('editor_ac_container').classList.remove('loading-skeleton');
           }
+        }
+        if (activeLazyGroups.includes('steps') && hasSteps) {
+          renderTestSteps(fullD.steps, fullD.url);
+          App.state.orig._loaded_steps = true;
         }
         if (activeLazyGroups.includes('tags')) {
           tagsEditor.set(fullD.tags || '', /*silent*/true);

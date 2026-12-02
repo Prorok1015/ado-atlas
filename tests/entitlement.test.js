@@ -1,5 +1,6 @@
-// Unit tests for EntitlementManager — the money logic. It decides who gets what they paid
-// for, and it had ZERO tests before this file. Almost all of it is pure: state + Date.now().
+// Unit tests for EntitlementManager. Billing is paused: the invariant that matters now is
+// that NOTHING is gated and no guard can revert what a user chose (their theme). The isPro
+// tests stay so the dormant subscription logic is still correct if billing ever returns.
 const assert = require("node:assert");
 
 // Minimal extension-API mocks; the manager only touches chrome.storage.local in init().
@@ -11,10 +12,11 @@ global.chrome = {
     set: async patch => { Object.assign(storage, patch); }
   } }
 };
+// The paywall module is gone; a stand-in records any attempt to open one anyway.
 let paywallFor = null;
 global.PremiumPaywall = { open: f => { paywallFor = f; } };
-global.ProButtonManager = { isPreview: f => f === "previewFeature" };
 
+const catalog = require("../src/components/pro-catalog.js");
 require("../src/components/entitlement-manager.js");
 const EM = global.EntitlementManager;
 
@@ -62,23 +64,54 @@ test("isPro: the dev override forces Pro", () => {
   assert.strictEqual(EM.isPro(), true);
 });
 
-// ---- gate --------------------------------------------------------------------------------
-test("gate: a Pro user passes and sees NO paywall", () => {
-  setState({ tier: "pro", status: "active" });
-  assert.strictEqual(EM.gate("anything"), true);
-  assert.strictEqual(paywallFor, null, "a paying user must never be shown a paywall");
+// ---- nothing is gated ----------------------------------------------------------------------
+test("billing is paused: the catalog switch is off", () => {
+  assert.strictEqual(catalog.MONETIZATION_ENABLED, false);
 });
 
-test("gate: a free user is blocked and the paywall is pitched at THAT feature", () => {
+test("gate: a free user passes EVERY declared feature, and no paywall opens", () => {
   setState({ tier: "free" });
-  assert.strictEqual(EM.gate("cloud_ai"), false);
-  assert.strictEqual(paywallFor, "cloud_ai");
-});
-
-test("gate: a Free Preview feature passes for a free user", () => {
-  setState({ tier: "free" });
-  assert.strictEqual(EM.gate("previewFeature"), true);
+  for (const k of catalog.keys()) {
+    assert.strictEqual(EM.gate(k), true, `feature "${k}" is gated`);
+    assert.strictEqual(EM.isEntitled(k), true, `feature "${k}" is not entitled`);
+  }
   assert.strictEqual(paywallFor, null);
+});
+
+test("gate: an undeclared feature also passes (no fail-closed paywall while billing is paused)", () => {
+  setState({ tier: "free" });
+  assert.strictEqual(EM.gate("not_a_feature"), true);
+  assert.strictEqual(paywallFor, null);
+});
+
+test("gate: an expired subscriber is not locked out of anything", () => {
+  setState({ tier: "pro", status: "past_due", last_validated_at: Date.now() - 30 * DAY });
+  for (const k of catalog.keys()) assert.strictEqual(EM.gate(k), true, k);
+});
+
+test("roadmap: lists only features that are not shipped", () => {
+  const items = catalog.roadmap().flatMap(g => g.items);
+  assert.ok(items.length > 0);
+  for (const it of items) assert.notStrictEqual(it.status, "live", it.key);
+  for (const k of catalog.keys().filter(k => catalog.isLive(k))) {
+    assert.ok(!items.some(it => it.key === k), `live feature "${k}" is on the roadmap`);
+  }
+});
+
+test("theme guard: a free user on every extra theme keeps it at boot", () => {
+  setState({ tier: "free" });
+  EM._guards.clear();
+  const prefs = { theme: "paper", themeDay: "paper", themeNight: "ultra", autoTheme: "off" };
+  const writes = [];
+  global.App = { prefs: { get: k => prefs[k], set: (k, v) => { writes.push(k); prefs[k] = v; } } };
+  delete require.cache[require.resolve("../src/app/settings.js")];
+  require("../src/app/settings.js");
+  for (const id of ["ultra", "nocturne", "paper"]) {
+    assert.strictEqual(global.App.settings.isThemeAllowed(id), true, id);
+    prefs.theme = id;
+    assert.deepStrictEqual(EM.enforceEntitlements(), [], `theme "${id}" was reverted`);
+  }
+  assert.deepStrictEqual(writes, [], "a guard wrote to prefs");
 });
 
 // ---- entitlement guards ------------------------------------------------------------------

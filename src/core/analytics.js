@@ -2,9 +2,10 @@
 // importScripts this file). Manifest V3 forbids loading gtag.js on extension pages
 // (script-src 'self'), so instead of a page-side library we POST events straight to
 // the GA4 ingest endpoint. Doing it from the worker keeps one code path, avoids the
-// page CSP entirely (the page never talks to GA — it messages the worker), and the
-// cross-origin fetch is authorised by the "https://www.google-analytics.com/*"
-// host_permission in manifest.json.
+// page CSP entirely (the page never talks to GA — it messages the worker).
+// The GA host is NOT in manifest.json while the keys below are placeholders: before
+// filling them in, add "https://www.google-analytics.com/*" to host_permissions and
+// connect-src, and list it in docs/privacy.html + content/PRIVACY.md.
 //
 // Frontend code fires events via App.analytics.track() (src/app/analytics.js), which
 // sends { action:'ga', name, params } to the worker; the worker calls collect() here.
@@ -22,7 +23,8 @@
   //   API_SECRET     — Measurement Protocol API secrets → Create secret.
   // The API secret is a write-only ingest key (it can send events but cannot read
   // any data), so shipping it inside the extension is the intended MP model.
-  // Until BOTH are replaced with real values, telemetry stays disabled (no network).
+  // Until BOTH are replaced with real values, telemetry stays disabled (no network),
+  // and the page hides the consent dialog and Settings toggle (boot.js asks via 'gaConfigured').
   const MEASUREMENT_ID = 'G-XXXXXXXXXX';
   const API_SECRET = 'REPLACE_WITH_API_SECRET';
 

@@ -264,6 +264,11 @@ All data and schema caches (`snapshot`, `state_categories`, `history`, etc.) rou
 
 ## 16. Feature gating goes through `gate()`
 
+> **Billing is paused.** `ProCatalog.MONETIZATION_ENABLED = false`: every feature is free,
+> `gate()` always passes, the paywall and PRO badges are deleted. Do not add a badge,
+> paywall or price — list unbuilt work in the Roadmap panel (`ProCatalog` status
+> `planned`/`stub`). The rules below describe the dormant model in case billing returns.
+
 ```js
 // RIGHT — the ONLY correct gate
 if (!EntitlementManager.gate('analytics')) return;

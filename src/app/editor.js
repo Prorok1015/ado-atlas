@@ -443,7 +443,6 @@ async function quickSave(field){
 
   if(r&&r.rev) {
     FollowManager.updateItemRev(id,r.rev,App.state.orig.state,App.state.orig.title,App.state.orig.assigned);
-    if(App.state.store.nodes[id]) App.state.store.nodes[id].rev = r.rev;
   }
   refreshDirty();setSaveChip('saved');
   setStatus(`#${App.backend.nid(id)} ${field} saved`+(r?` → rev ${r.rev}`:''));
@@ -482,7 +481,6 @@ async function save(){
   });
   if(r&&r.rev) {
     FollowManager.updateItemRev(id,r.rev,App.state.orig.state,App.state.orig.title,App.state.orig.assigned);
-    if(App.state.store.nodes[id]) App.state.store.nodes[id].rev = r.rev;
   }
   refreshDirty();setSaveChip('saved');setStatus(`#${App.backend.nid(id)} saved`+(r?` → rev ${r.rev}`:''));
   postSaveRefresh(body,false);

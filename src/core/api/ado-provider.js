@@ -220,7 +220,7 @@
     clientId = (clientId || '').trim() || getDefaultClientId();
     tenant = (tenant || '').trim() || getDefaultTenant();
     if (!clientId || clientId === 'YOUR_ADO_CLIENT_ID') {
-      throw new Error('Application (client) ID is required. Configure App.OAUTH_CONFIG.ado.clientId in src/app/oauth-config.js.');
+      throw new Error('Application (client) ID is required.');
     }
     const fn = (typeof oauthSignIn === 'function') ? oauthSignIn : (global.oauthSignIn || null);
     if (typeof fn === 'function' && fn !== AdoProvider.oauthSignIn) {

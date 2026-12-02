@@ -3,8 +3,19 @@
 // dispatcher (filter-JSON import). Relocated from app.js (bare, no IIFE) as Task D2.
 // MUST load LAST — it wires everything at DOMContentLoaded and calls bare into
 // app.js/init.js/side-panel.js/setup at runtime (wireSetup, initialBoot, openItem,
-// wirePremiumPlaceholders, api, App.setup, projectName, currentUser).
+// wireRoadmapButton, api, App.setup, projectName, currentUser).
 /* ---------- boot ---------- */
+// The GA keys live only in the service worker (src/core/analytics.js), so ask it.
+async function isTelemetryConfigured() {
+  try {
+    if (typeof chrome === 'undefined' || !chrome.runtime || !chrome.runtime.sendMessage) return false;
+    const res = await chrome.runtime.sendMessage({ action: 'gaConfigured' });
+    return !!(res && res.configured);
+  } catch (_) {
+    return false;
+  }
+}
+
 async function showPrivacySettingsModal() {
   return new Promise((resolve) => {
     const overlay = document.getElementById('privacy-overlay');
@@ -108,13 +119,19 @@ window.addEventListener('DOMContentLoaded',async()=>{
   if (!savedBackendId && typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
     savedBackendId = await new Promise(r => chrome.storage.local.get(['active_backend_provider'], res => r(res && res.active_backend_provider)));
   }
+  // A provider saved by an older build that this build doesn't ship (e.g. 'github'/'linear')
+  // isn't registered, so ADO stays active; the saved value is left untouched for a build that has it.
   if (savedBackendId && App.backend && App.backend.get(savedBackendId)) {
     App.backend.setActive(savedBackendId, { save: false, clearCache: false });
   }
 
   if(window.i18n){try{await window.i18n.init();window.i18n.applyDOM();}catch(e){}}
   
-  if (App.prefs && App.prefs.get('telemetry') === null) {
+  // Don't ask for consent (or show the toggle) when the build has no analytics keys and can't send anything.
+  const telemetryAvailable = await isTelemetryConfigured();
+  const telemetryRow = document.getElementById('telemetry-row');
+  if (telemetryRow) telemetryRow.style.display = telemetryAvailable ? '' : 'none';
+  if (telemetryAvailable && App.prefs && App.prefs.get('telemetry') === null) {
     const val = await showPrivacySettingsModal();
     App.prefs.set('telemetry', val);
     if (window.App && App.settings) {
@@ -126,7 +143,7 @@ window.addEventListener('DOMContentLoaded',async()=>{
   wireSetup();
   FollowManager.init(openItem);
   if (window.EntitlementManager) await window.EntitlementManager.init();
-  wirePremiumPlaceholders();
+  wireRoadmapButton();
 
   const activeProvider = App.backend ? App.backend.active : null;
   const cfg = (activeProvider && typeof activeProvider.getConfig === 'function') ? await activeProvider.getConfig() : await api.getConfig();
@@ -144,7 +161,13 @@ window.addEventListener('DOMContentLoaded',async()=>{
     hasAuth = cfg.authMode === 'oauth' ? (!!cfg.oauthAccess || !!cfg.oauthRefresh) : (!!cfg.pat && !!cfg.org && !!cfg.project);
   }
 
-  if(!hasAuth){App.setup.showSetup(false);return;}    // first-run flow takes over
+  // A cleared token set under authMode=oauth means the Microsoft session expired, not first run.
+  const oauthLapsed = activeId === 'ado' && cfg.authMode === 'oauth';
+  if(!hasAuth){App.setup.showSetup(false);if(oauthLapsed)App.setup.handleOauthExpired();return;}    // first-run flow takes over
+  if(oauthLapsed){
+    try{await api.getAccessToken();}
+    catch(e){if(api.isOAuthExpiredError(e)){App.setup.showSetup(false);App.setup.handleOauthExpired();return;}}
+  }
   // Validate the stored credentials before showing the UI: a stale token would
   // otherwise surface as a wall of 401s after the first refresh.
   try{

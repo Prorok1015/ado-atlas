@@ -22,6 +22,7 @@ const BAR_ITEMS=[
   {id:'tlzoom',label:'Timeline: zoom'},
   {id:'tl_group',label:'Timeline: grouping'},
   {id:'empty_btn',label:'Empty-columns toggle (∅)'},
+  {id:'boardcols',label:'Board: state columns (hide / reorder)'},
   {id:'filter-split',label:'Filters & Followed'},
   {id:'fit',label:'Fit graph'},
   {id:'bar-spacer',label:'<ui-icon name="arrow-left-right"></ui-icon> Right-align spacer (flexible gap)'},
@@ -55,6 +56,7 @@ const SIDE_GROUPS=[
   {id:'tags',         label:'Tags'},
   {id:'attachments',  label:'Attachments'},
   {id:'desc',         label:'Description'},
+  {id:'steps',        label:'Test Steps'},
   {id:'ac',           label:'Acceptance Criteria'},
   {id:'area',         label:'Area Path'},
   {id:'activity',     label:'Activity'},
@@ -146,6 +148,7 @@ function getDefaultSideLayout(wtype) {
       { id: "tags", type: "field", ref: "tags" },
       { id: "attachments", type: "field", ref: "attachments" },
       { id: "desc", type: "field", ref: "desc" },
+      { id: "steps", type: "field", ref: "steps" },
       { id: "ac", type: "field", ref: "ac" },
       { id: "area", type: "field", ref: "area" },
       { id: "activity", type: "field", ref: "activity" }
@@ -238,6 +241,15 @@ function saveSideLayout(wtype) {
 
 function ensureLayoutFields(wtype, offFormFields, availableCustomFields = []) {
   if (!currentSideLayout) return;
+  // Steps used to render as a generic custom field; saved layouts keep that slot for the built-in table.
+  const legacySteps = 'cust:' + api.FIELD_REGISTRY.steps.ref;
+  const adoptSteps = (node) => {
+    if (!node || typeof node !== 'object') return;
+    if (node.type === 'field' && node.ref === legacySteps) { node.ref = 'steps'; node.id = 'steps'; }
+    (node.elements || []).forEach(adoptSteps);
+    (node.columns || []).forEach(col => (col.elements || []).forEach(adoptSteps));
+  };
+  currentSideLayout.layout.forEach(adoptSteps);
   const placed = new Set();
   const traverse = (node) => {
     if (!node) return;
@@ -706,6 +718,7 @@ async function updateSideGroupsForType(wtype) {
       ['nav', 'title', 'state', 'priority', 'assigned', 'sprint', 'parent', 'deps', 'tags', 'attachments'].forEach(id => czSupportedGroups.add(id));
 
       if (hasDesc) czSupportedGroups.add('desc');
+      if (refNames.has(api.FIELD_REGISTRY.steps.ref)) czSupportedGroups.add('steps');
       if (hasAc) czSupportedGroups.add('ac');
       if (hasArea) czSupportedGroups.add('area');
       if (hasActivity) czSupportedGroups.add('activity');
@@ -1015,6 +1028,10 @@ function getMockFieldHtml(fieldId, label) {
   }
   if (fieldId === 'desc') {
     return `<textarea style="${textareaStyle}" readonly>Detailed user story description goes here...</textarea>`;
+  }
+  if (fieldId === 'steps') {
+    return `<table class="ts-table"><thead><tr><th>#</th><th>Action</th><th>Expected result</th></tr></thead>
+      <tbody><tr><td>1</td><td>Open the sign-in page</td><td>Email field is shown</td></tr></tbody></table>`;
   }
   if (fieldId === 'ac') {
     return `<textarea style="${textareaStyle}" readonly>- GIVEN custom layouts\n- WHEN viewing preview\n- THEN show real fields</textarea>`;

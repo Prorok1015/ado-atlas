@@ -7,7 +7,7 @@
   // config
   getConfig, setConfig, clearConfig,
   // auth (Microsoft Entra ID OAuth)
-  oauthSignIn, signOut, oauthRedirectUri,
+  oauthSignIn, signOut, oauthRedirectUri, getAccessToken, isOAuthExpiredError, oauthErrorMessage,
   // setup picker (org / project discovery)
   orgs, projects,
   // primitives

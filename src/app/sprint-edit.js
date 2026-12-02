@@ -145,9 +145,10 @@ async function createSprintSubmit(){
         const olds=pend.map(id=>({id,old:(App.state.store.nodes[id]?App.state.store.nodes[id].iteration:'')}));
         const res=await api.pool(pend.map(id=>async()=>{try{await api.updateItem(id,{iteration:newPath});if(App.state.store.nodes[id])App.state.store.nodes[id].iteration=newPath;return true;}catch(e){return false;}}),6);
         moved=res.filter(Boolean).length;
+        const done=olds.filter((_,i)=>res[i]);
         if(moved)pushAction(`move ${moved} item(s) → ${name}`,
-          async()=>{await api.pool(olds.map(o=>async()=>{try{await api.updateItem(o.id,{iteration:(o.old==null?'':o.old)});}catch(e){}}),6);await afterUndo(null);},
-          async()=>{await api.pool(pend.map(id=>async()=>{try{await api.updateItem(id,{iteration:newPath});}catch(e){}}),6);await afterUndo(null);});
+          ()=>replayEach(done,o=>api.updateItem(o.id,{iteration:(o.old==null?'':o.old)})),
+          ()=>replayEach(done,o=>api.updateItem(o.id,{iteration:newPath})));
       }
       closeSprintModal();
       await reloadSprintFilter();                  // new sprint now selectable in the filter

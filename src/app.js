@@ -257,6 +257,7 @@ function setMode(m){
     if (window.LayerManager) window.LayerManager.close($('badgepanel'));
   }            // badges popover lives inside the Controls header — graph-only
   $('empty_btn').style.display=(m==='board')?'inline-block':'none';
+  App.board.updateColsControl();
   $('grp').style.display=(m==='board')?'inline-flex':'none';
   $('tlzoom').style.display=(m==='timeline')?'inline-flex':'none';
   $('tl_group').style.display=(m==='timeline')?'inline-block':'none';
@@ -561,6 +562,7 @@ let patAutoTimer=null;   // debounce for auto-loading org/project after a PAT is
 /* ---------- one-time wiring done before the PAT exists ---------- */
 function wireSetup(){
   window.addEventListener('ado-401',App.setup.handle401);   // PAT expired/revoked mid-session → reopen setup
+  App.setup.wireOauthExpired();
   $('setup-save').onclick=App.setup.saveSetup;
   $('setup-pat').addEventListener('input',()=>{   // after a PAT is pasted: persist it and (if an org is set) auto-list its projects
     clearTimeout(patAutoTimer);
@@ -604,6 +606,6 @@ function wireSetup(){
    BAR_ITEMS/SIDE_GROUPS/BULK_ITEMS, sideOrder/barOrder/bulkOrder, activeWType, currentSideLayout, cz*. */
 
 /* main init: initialBoot + setupSettingsTooltips/loadIdentity/loadFilterData/
-   wirePremiumPlaceholders -> app/init.js (bare). initialBoot called bare from boot.js + setup.js. */
+   wireRoadmapButton -> app/init.js (bare). initialBoot called bare from boot.js + setup.js. */
 
 /* boot: DOMContentLoaded bootstrap + debug hook + global smart-paste dispatcher -> app/boot.js (bare, loads last). */

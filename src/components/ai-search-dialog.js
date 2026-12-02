@@ -87,15 +87,6 @@
                 </div>
               </div>
 
-              <div class="ai-research-mode-container" style="display: flex; align-items: center; gap: 8px; margin-top: 12px;">
-                <label class="ai-switch">
-                  <input type="checkbox" id="ai-search-deep-research-toggle">
-                  <span class="ai-slider"></span>
-                </label>
-                <span style="font-size: 0.85rem; font-weight: 500;" data-i18n="ai.deepResearchMode">Deep Research Mode</span>
-                <span class="pro-badge-auto pro-badge-tier-pro" style="position: static; margin-left: 4px; display: inline-flex; align-items: center;"><ui-icon name="gem"></ui-icon>PRO</span>
-              </div>
-
               <div class="ai-progress-container" id="ai-search-progress" style="display: none;">
                 <div class="ai-progress-header">
                   <span class="ai-progress-status" id="ai-search-status-text" data-i18n="ai.processing">Processing...</span>
@@ -193,15 +184,6 @@
     // Bind event handlers
     textInput.addEventListener('input', handleTextInput);
     textInput.addEventListener('keydown', handleKeyDown);
-    if (deepResearchToggle) {
-      deepResearchToggle.addEventListener('change', () => {
-        if (deepResearchToggle.checked) {
-          if (window.EntitlementManager && !window.EntitlementManager.gate('deep_research')) {
-            deepResearchToggle.checked = false;
-          }
-        }
-      });
-    }
     
     submitBtn.addEventListener('click', () => {
       applyDirectly = false;
@@ -379,40 +361,30 @@
   let allAvailableModels = [];
   let hideModelDropdown = () => {};
 
-  async function testConnection(type, apiKey, endpoint) {
-    const host = endpoint || (type === 'openai' ? 'https://api.openai.com' : 'https://generativelanguage.googleapis.com');
+  function requestHostPermission(baseUrl) {
+    if (typeof chrome === 'undefined' || !chrome.permissions) return Promise.resolve(true);
+    return new Promise(resolve => {
+      chrome.permissions.request({ origins: [`${baseUrl}/*`] }, resolve);
+    });
+  }
+
+  async function testConnection(type, apiKey) {
+    const baseUrl = global.CustomCloudProvider.baseUrlFor(type);
+    let granted;
     try {
-      const u = new URL(host.includes('://') ? host : `https://${host}`);
-      const origin = `${u.protocol}//${u.host}/*`;
-      if (typeof chrome !== 'undefined' && chrome.permissions) {
-        const granted = await new Promise(resolve => {
-          chrome.permissions.request({ origins: [origin] }, resolve);
-        });
-        if (!granted) {
-          throw new Error(`Permission to connect to ${u.host} was not granted.`);
-        }
-      }
+      granted = await requestHostPermission(baseUrl);
     } catch (err) {
       throw new Error(`Failed to request host permission: ${err.message}`);
     }
+    if (!granted) {
+      throw new Error(`Failed to request host permission: Permission to connect to ${new URL(baseUrl).host} was not granted.`);
+    }
 
-    let url = '';
-    let headers = { 'Content-Type': 'application/json' };
-    
+    const url = `${baseUrl}/v1/models`;
+    const headers = { 'Content-Type': 'application/json' };
     if (type === 'openai') {
-      let baseUrl = endpoint || 'https://api.openai.com';
-      if (baseUrl.endsWith('/')) baseUrl = baseUrl.slice(0, -1);
-      if (baseUrl.endsWith('/chat/completions')) {
-        baseUrl = baseUrl.slice(0, -17);
-      } else if (baseUrl.endsWith('/v1')) {
-        baseUrl = baseUrl.slice(0, -3);
-      }
-      url = `${baseUrl}/v1/models`;
       headers['Authorization'] = `Bearer ${apiKey}`;
     } else {
-      let baseUrl = endpoint || 'https://generativelanguage.googleapis.com';
-      if (baseUrl.endsWith('/')) baseUrl = baseUrl.slice(0, -1);
-      url = `${baseUrl}/v1/models`;
       headers['x-goog-api-key'] = apiKey;
     }
 
@@ -477,7 +449,7 @@
   let settingsTestKeyBtn = null;
   let settingsVerifyStatusEl = null;
   let settingsKeyHintEl = null;
-  let settingsEndpointInput = null;
+  let settingsUnsupportedNoticeEl = null;
   let settingsModelInput = null;
   let settingsModelDropdown = null;
   let settingsDeleteConnBtn = null;
@@ -522,8 +494,9 @@
               <span data-i18n="ai.settings.emptyState">No connection selected. Add or select a connection to edit.</span>
             </div>
             <div id="ai-settings-form-content" style="display: flex; flex-direction: column; gap: 12px;">
+              <div id="ai-settings-unsupported-notice" style="display:none; font-size: 0.76rem; border: 1px solid #ef4444; color: #ef4444; padding: 8px 10px; border-radius: 8px; line-height: 1.35;" data-i18n="ai.settings.unsupportedEndpoint">This connection uses a custom API endpoint, which is no longer supported. Only Google Gemini and OpenAI are available. Delete this connection and add a new one.</div>
               <div class="ai-settings-instructions" style="font-size: 0.76rem; background: var(--panel2, rgba(255,255,255,0.02)); border: 1px solid var(--line, #333); padding: 8px 10px; border-radius: 8px; color: var(--muted, #aaa); line-height: 1.35; margin-bottom: 2px;" data-i18n="ai.settings.instructions">
-                Configure connection endpoint and model parameters below. API keys are stored securely in local browser storage.
+                Choose a provider, paste your API key and pick a model. API keys are stored securely in local browser storage.
               </div>
 
               <div class="ai-settings-row" style="display:flex; flex-direction:column; gap:4px;">
@@ -535,7 +508,7 @@
                 <label style="font-size:0.82rem; font-weight:600; color:var(--txt);" data-i18n="ai.settings.cloudType">Cloud Provider Type</label>
                 <select id="ai-settings-cloud-type" style="padding:6px; background:var(--field, #121212); border:1px solid var(--line, #333); border-radius:4px; color:var(--txt); font-size: 0.85rem;">
                   <option value="gemini" data-i18n="ai.settings.cloudType.gemini">Google Gemini API</option>
-                  <option value="openai" data-i18n="ai.settings.cloudType.openai">OpenAI (or Compatible)</option>
+                  <option value="openai" data-i18n="ai.settings.cloudType.openai">OpenAI</option>
                 </select>
               </div>
 
@@ -547,11 +520,6 @@
                 </div>
                 <div id="ai-settings-key-hint" style="font-size:0.72rem; color:var(--muted, #888); margin-top:2px;"></div>
                 <div id="ai-settings-verify-status" style="font-size:0.72rem; display:none; margin-top:2px;"></div>
-              </div>
-
-              <div class="ai-settings-row" style="display:flex; flex-direction:column; gap:4px;">
-                <label style="font-size:0.82rem; font-weight:600; color:var(--txt);" data-i18n="ai.settings.endpoint">API Endpoint (Optional)</label>
-                <input type="text" id="ai-settings-endpoint" data-i18n-placeholder="ai.settings.endpointPlaceholderGemini" placeholder="e.g. https://generativelanguage.googleapis.com" style="padding:6px; background:var(--field, #121212); border:1px solid var(--line, #333); border-radius:4px; color:var(--txt); font-size: 0.85rem;">
               </div>
 
               <div class="ai-settings-row" style="display:flex; flex-direction:column; gap:4px; position:relative;">
@@ -590,7 +558,7 @@
     settingsTestKeyBtn = document.getElementById('ai-settings-test-key-btn');
     settingsVerifyStatusEl = document.getElementById('ai-settings-verify-status');
     settingsKeyHintEl = document.getElementById('ai-settings-key-hint');
-    settingsEndpointInput = document.getElementById('ai-settings-endpoint');
+    settingsUnsupportedNoticeEl = document.getElementById('ai-settings-unsupported-notice');
     settingsModelInput = document.getElementById('ai-settings-model');
     
     // Create the dropdown programmatically and append to the overlay backdrop so it escapes form pane clipping
@@ -612,13 +580,11 @@
 
     settingsCloudTypeSelect.addEventListener('change', () => {
       if (settingsCloudTypeSelect.value === 'openai') {
-        settingsEndpointInput.placeholder = L('ai.settings.endpointPlaceholderOpenai', 'e.g., https://api.openai.com/v1/chat/completions');
         if (!settingsModelInput.value.trim() || settingsModelInput.value === 'gemini-3.1-flash-lite') {
           settingsModelInput.value = 'gpt-4o-mini';
         }
         allAvailableModels = DEFAULT_OPENAI_MODELS;
       } else {
-        settingsEndpointInput.placeholder = L('ai.settings.endpointPlaceholderGemini', 'e.g., https://generativelanguage.googleapis.com');
         if (!settingsModelInput.value.trim() || settingsModelInput.value === 'gpt-4o-mini') {
           settingsModelInput.value = 'gemini-3.1-flash-lite';
         }
@@ -639,7 +605,6 @@
         displayName: L('ai.settings.newConnection', 'New Connection'),
         providerType: 'gemini',
         apiKey: '',
-        endpoint: '',
         modelName: 'gemini-3.1-flash-lite',
         isEnabled: true
       };
@@ -756,7 +721,6 @@
     settingsTestKeyBtn.addEventListener('click', async () => {
       const type = settingsCloudTypeSelect.value;
       const apiKey = settingsApiKeyInput.value.trim();
-      const endpoint = settingsEndpointInput.value.trim();
 
       if (!apiKey) {
         settingsVerifyStatusEl.style.display = 'block';
@@ -772,7 +736,7 @@
       hideModelDropdownImpl();
 
       try {
-        const result = await testConnection(type, apiKey, endpoint);
+        const result = await testConnection(type, apiKey);
         let models = [];
         
         if (type === 'openai') {
@@ -814,19 +778,14 @@
     settingsSaveBtn.addEventListener('click', async () => {
       saveCurrentFormValues();
       
-      // Request permissions for all custom/optional endpoints configured
-      for (const p of localProviders) {
-        const host = p.endpoint || (p.providerType === 'openai' ? 'https://api.openai.com' : 'https://generativelanguage.googleapis.com');
+      const baseUrls = new Set(localProviders
+        .filter(p => !global.CustomCloudProvider.hasUnsupportedEndpoint(p))
+        .map(p => global.CustomCloudProvider.baseUrlFor(p.providerType)));
+      for (const baseUrl of baseUrls) {
         try {
-          const u = new URL(host.includes('://') ? host : `https://${host}`);
-          const origin = `${u.protocol}//${u.host}/*`;
-          if (typeof chrome !== 'undefined' && chrome.permissions) {
-            await new Promise(resolve => {
-              chrome.permissions.request({ origins: [origin] }, resolve);
-            });
-          }
+          await requestHostPermission(baseUrl);
         } catch (e) {
-          console.error("Failed to request permission for", host, e);
+          console.error("Failed to request permission for", baseUrl, e);
         }
       }
       
@@ -838,9 +797,9 @@
         const data = await chrome.storage.local.get(['ai_selected_provider']);
         if (data.ai_selected_provider) selected = data.ai_selected_provider;
 
-        if (selected !== 'chrome-prompt-api' && !localProviders.some(p => p.id === selected)) {
-          // Reset selected provider if deleted
-          await chrome.storage.local.set({ ai_selected_provider: localProviders[0]?.id || 'chrome-prompt-api' });
+        const usable = localProviders.filter(p => !global.CustomCloudProvider.hasUnsupportedEndpoint(p));
+        if (selected !== 'chrome-prompt-api' && !usable.some(p => p.id === selected)) {
+          await chrome.storage.local.set({ ai_selected_provider: usable[0]?.id || 'chrome-prompt-api' });
         }
       }
 
@@ -876,12 +835,12 @@
   function saveCurrentFormValues() {
     if (!activeLocalId) return;
     const p = localProviders.find(item => item.id === activeLocalId);
-    if (!p) return;
+    if (!p || global.CustomCloudProvider.hasUnsupportedEndpoint(p)) return;
 
     p.displayName = settingsConnNameInput.value.trim() || L('ai.settings.untitledConnection', 'Untitled Connection');
     p.providerType = settingsCloudTypeSelect.value;
     p.apiKey = settingsApiKeyInput.value.trim();
-    p.endpoint = settingsEndpointInput.value.trim();
+    delete p.endpoint;
     p.modelName = settingsModelInput.value.trim() || (p.providerType === 'openai' ? 'gpt-4o-mini' : 'gemini-3.1-flash-lite');
   }
 
@@ -895,7 +854,11 @@
       
       // Determine badge color
       const isGemini = p.providerType === 'gemini';
+      const unsupported = global.CustomCloudProvider.hasUnsupportedEndpoint(p);
       const badgeText = isGemini ? 'Gemini' : 'OpenAI';
+      const statusText = unsupported ? L('ai.tab.byok.customEndpoint', 'Custom Endpoint')
+        : p.apiKey ? L('ai.settings.badge.configured', 'Configured') : L('ai.settings.badge.unconfigured', 'Unconfigured');
+      const statusColor = unsupported ? '#ef4444' : p.apiKey ? '#22c55e' : '#eab308';
       const badgeStyle = isGemini 
         ? 'background: rgba(168, 85, 247, 0.15); color: #c084fc; border: 1px solid rgba(168, 85, 247, 0.3);' 
         : 'background: rgba(16, 185, 129, 0.15); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.3);';
@@ -913,10 +876,10 @@
       `;
 
       item.innerHTML = `
-        <div style="font-size: 0.8rem; font-weight: 600; color: var(--txt); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${p.displayName}</div>
+        <div style="font-size: 0.8rem; font-weight: 600; color: var(--txt); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${htmlEsc(p.displayName || '')}</div>
         <div style="display: flex; align-items: center; justify-content: space-between; gap: 4px;">
           <span style="font-size: 0.6rem; font-weight: 600; border-radius: 4px; padding: 1px 4px; text-transform: uppercase; ${badgeStyle}">${badgeText}</span>
-          <span style="font-size: 0.65rem; color: ${p.apiKey ? '#22c55e' : '#eab308'}; font-weight: 500;">${p.apiKey ? L('ai.settings.badge.configured', 'Configured') : L('ai.settings.badge.unconfigured', 'Unconfigured')}</span>
+          <span style="font-size: 0.65rem; color: ${statusColor}; font-weight: 500;">${statusText}</span>
         </div>
       `;
 
@@ -992,16 +955,15 @@
     settingsConnNameInput.value = p.displayName || '';
     settingsCloudTypeSelect.value = p.providerType || 'gemini';
     settingsApiKeyInput.value = p.apiKey || '';
-    settingsEndpointInput.value = p.endpoint || '';
     settingsModelInput.value = p.modelName || '';
     settingsVerifyStatusEl.style.display = 'none';
     settingsVerifyStatusEl.textContent = '';
     allAvailableModels = p.providerType === 'openai' ? DEFAULT_OPENAI_MODELS : DEFAULT_GEMINI_MODELS;
 
-    if (p.providerType === 'openai') {
-      settingsEndpointInput.placeholder = L('ai.settings.endpointPlaceholderOpenai', 'e.g., https://api.openai.com/v1/chat/completions');
-    } else {
-      settingsEndpointInput.placeholder = L('ai.settings.endpointPlaceholderGemini', 'e.g., https://generativelanguage.googleapis.com');
+    const unsupported = global.CustomCloudProvider.hasUnsupportedEndpoint(p);
+    settingsUnsupportedNoticeEl.style.display = unsupported ? 'block' : 'none';
+    for (const el of [settingsConnNameInput, settingsCloudTypeSelect, settingsApiKeyInput, settingsTestKeyBtn, settingsModelInput]) {
+      el.disabled = unsupported;
     }
     updateKeyHint();
   }
@@ -1097,16 +1059,11 @@
       document.body.appendChild(globalTooltip);
     }
 
-    function createTab(id, active, iconName, iconColor, tooltipHtml, onClick, proFeature = null) {
+    function createTab(id, active, iconName, iconColor, tooltipHtml, onClick) {
       const tab = document.createElement('div');
       tab.className = `ai-modal-tab ${active ? 'active' : ''}`;
       tab.id = id;
       tab.innerHTML = `<span style="display:flex; align-items:center; color:${iconColor};"><ui-icon name="${iconName}"></ui-icon></span>`;
-      if (proFeature) {
-        tab.style.position = 'relative';
-        tab.setAttribute('data-pro-feature', proFeature);
-        if (window.ProButtonManager) window.ProButtonManager.apply(tab);
-      }
       tab.onmouseenter = () => {
         if (window.LayerManager) {
           globalTooltip.innerHTML = tooltipHtml;
@@ -1161,19 +1118,8 @@
       container.appendChild(createTab('ai-provider-tab-nano', selectedProvider === 'chrome-prompt-api', 'sparkles', '#60a5fa', nanoTooltip, () => selectProvider('chrome-prompt-api')));
     }
 
-    // 1b. ADO Atlas Cloud AI (Pro) placeholder tab — not yet live; opens the paywall.
-    {
-      const proTooltip = `
-        <div style="font-weight: 600; font-size: 0.85rem; margin-bottom: 2px;">${L('ai.tab.pro.title', 'ADO Atlas Cloud AI')}</div>
-        <div style="font-size: 0.72rem; color: var(--muted, #888); margin-bottom: 4px;">${L('ai.tab.pro.subtitle', 'Cloud GPT / Claude via our proxy — no API key needed')}</div>
-        <div style="font-size: 0.72rem; font-weight: 700; color: #f2a900;">${L('ai.pro', 'PRO')}</div>
-      `;
-      container.appendChild(createTab('ai-provider-tab-pro', false, 'cloud', '#f2a900', proTooltip, () => { if (window.PremiumPaywall) window.PremiumPaywall.open('cloud_ai'); }, 'cloud_ai'));
-    }
-
     // 2. Render Custom Cloud Connections (BYOK only). The hosted 'ado-atlas-cloud'
-    // (Pro) provider holds no local config/key, so it is not a BYOK card — it gets
-    // its own dedicated card in Stage 2 and is excluded here.
+    // provider holds no local config/key, so it is never a BYOK card.
     const customProviders = allProviders.filter(p => p.id !== 'chrome-prompt-api' && p.id !== 'custom-cloud' && p.id !== 'ado-atlas-cloud');
     for (const provider of customProviders) {
       const isGemini = provider.config.providerType === 'gemini';
@@ -1182,18 +1128,11 @@
       const badgeText = isConfigured ? L('ai.tab.byok.configured', 'Configured') : L('ai.tab.byok.unconfigured', 'Unconfigured');
       const badgeColor = isConfigured ? '#22c55e' : '#eab308';
 
-      let subtitle = isGemini ? L('ai.tab.byok.geminiSubtitle', 'Google AI Studio') : L('ai.tab.byok.openaiSubtitle', 'OpenAI Platform');
-      if (provider.config.endpoint) {
-        try {
-          subtitle = new URL(provider.config.endpoint).hostname;
-        } catch (e) {
-          subtitle = L('ai.tab.byok.customEndpoint', 'Custom Endpoint');
-        }
-      }
+      const subtitle = isGemini ? L('ai.tab.byok.geminiSubtitle', 'Google AI Studio') : L('ai.tab.byok.openaiSubtitle', 'OpenAI Platform');
 
       const iconColor = isGemini ? '#a855f7' : '#10b981';
       const tooltip = `
-        <div style="font-weight: 600; font-size: 0.85rem; margin-bottom: 2px;">${provider.displayName}</div>
+        <div style="font-weight: 600; font-size: 0.85rem; margin-bottom: 2px;">${htmlEsc(provider.displayName || '')}</div>
         <div style="font-size: 0.72rem; color: var(--muted, #888); margin-bottom: 4px;">${subtitle}</div>
         <div style="font-size: 0.72rem; font-weight: 500; color: ${badgeColor};">${badgeText}</div>
       `;

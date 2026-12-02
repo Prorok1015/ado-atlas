@@ -34,25 +34,71 @@
   function updateTenantField(){
     $('oauth-tenant-id').style.display=$('oauth-tenant-mode').value==='custom'?'block':'none';
   }
+  function hasDefaultAdoClientId(){ return !!(App.hasOAuthClientId && App.hasOAuthClientId('ado')); }
+  function defaultAdoClientId(){ return hasDefaultAdoClientId()?App.OAUTH_CONFIG.ado.clientId:''; }
+  // With a shipped client ID the sign-in is one button; the own-app fields move under a
+  // collapsed "Use my own app registration". Without one, the fields are the only path.
+  function layoutOauthPane(){
+    const builtin=hasDefaultAdoClientId();
+    $('oauth-intro-builtin').style.display=builtin?'':'none';
+    $('oauth-intro-own').style.display=builtin?'none':'';
+    $('oauth-advanced-summary').style.display=builtin?'':'none';
+    if(builtin){$('oauth-advanced').open=false;$('oauth-advanced').before($('oauth-signin-block'));}
+    else{$('oauth-advanced').open=true;$('oauth-advanced').after($('oauth-signin-block'));}
+  }
   async function doOauthSignIn(){
-    const cid=$('oauth-client').value.trim(),tenant=oauthTenantValue();
-    if(!cid){$('oauth-status').textContent=window.i18n.t('setup.oauth.enterClient', 'Enter the Application (client) ID first.');return;}
+    const own=!hasDefaultAdoClientId()||$('oauth-advanced').open;
+    const cid=own?$('oauth-client').value.trim():'',tenant=own?oauthTenantValue():'';
+    if(!cid&&!hasDefaultAdoClientId()){$('oauth-status').textContent=window.i18n.t('setup.oauth.enterClient', 'Enter the Application (client) ID first.');return;}
     const btn=$('oauth-signin');btn.disabled=true;btn.textContent=window.i18n.t('setup.oauth.signingIn', 'Signing in…');$('setup-err').textContent='';$('oauth-status').textContent='';
     try{
       const name=await api.oauthSignIn(cid,tenant);
       currentUser=name||'';
+      hideOauthExpired();
       $('oauth-status').innerHTML=name?('<ui-icon name="check"></ui-icon> ' + window.i18n.t('setup.oauth.signedInAs', 'Signed in as {name}', {name: htmlEsc(name)})):'<ui-icon name="check"></ui-icon> ' + window.i18n.t('setup.oauth.signedIn', 'Signed in');
       await loadSetupOrgs();                // populate org/project from the signed-in account
     }catch(e){
-      $('oauth-status').textContent=window.i18n.t('setup.oauth.signInFailed', 'Sign-in failed: {error}', {error: e.message});
+      $('oauth-status').textContent=api.oauthErrorMessage(e);
     }finally{ btn.disabled=false;btn.textContent=window.i18n.t('setup.oauth.signInWithMicrosoft', 'Sign in with Microsoft'); }
+  }
+
+  /* ---------- expired Microsoft sign-in (non-blocking re-auth prompt) ---------- */
+  function hideOauthExpired(){ $('oauth-expired-bar').style.display='none'; }
+  function handleOauthExpired(){
+    if($('setup-overlay').classList.contains('show')){
+      $('setup-err').textContent=window.i18n.t('auth.oauthExpired', 'Your Microsoft sign-in expired — sign in again.');
+      return;
+    }
+    $('oauth-expired-msg').textContent=window.i18n.t('auth.oauthExpiredBar', 'Your Microsoft sign-in expired.');
+    $('oauth-expired-bar').style.display='flex';
+  }
+  async function reauthOauth(){
+    const btn=$('oauth-expired-signin');btn.disabled=true;
+    try{
+      const c=await api.getConfig();
+      const name=await api.oauthSignIn(c.oauthClientId,c.oauthTenant);
+      if(name)currentUser=name;
+      hideOauthExpired();
+      // Unsaved edits survive a re-auth; a clean session just reloads so every view refetches.
+      if(App.state.cur!=null&&dirty())setStatus(window.i18n.t('auth.signedInRetry', 'Signed in again — retry your last change.'));
+      else location.reload();
+    }catch(e){
+      $('oauth-expired-msg').textContent=api.oauthErrorMessage(e);
+    }finally{ btn.disabled=false; }
+  }
+  function wireOauthExpired(){
+    window.addEventListener('ado-oauth-expired',handleOauthExpired);
+    $('oauth-expired-signin').onclick=reauthOauth;
+    $('oauth-expired-close').onclick=hideOauthExpired;
   }
   let setupProviderMode = 'ado';
   let linearAuthMode = 'api_key';
   let githubAuthMode = 'token';
 
+  function providerAvailable(id){ return !!(App.backend && App.backend.get(id)); }
+
   function setProviderPane(provider){
-    setupProviderMode = (provider === 'linear' || provider === 'github') ? provider : 'ado';
+    setupProviderMode = ((provider === 'linear' || provider === 'github') && providerAvailable(provider)) ? provider : 'ado';
     const ado = $('setup-pane-ado'); if (ado) ado.style.display = setupProviderMode === 'ado' ? 'block' : 'none';
     const lin = $('setup-pane-linear'); if (lin) lin.style.display = setupProviderMode === 'linear' ? 'block' : 'none';
     const gh = $('setup-pane-github'); if (gh) gh.style.display = setupProviderMode === 'github' ? 'block' : 'none';
@@ -135,9 +181,14 @@
     setProviderPane(initialProvider);
     const bar = $('setup-provider-mode');
     if (bar) {
+      let shown = 0;
       bar.querySelectorAll('button').forEach(b => {
+        const ok = providerAvailable(b.dataset.provider);
+        b.style.display = ok ? '' : 'none';
+        if (ok) shown++;
         b.onclick = () => setProviderPane(b.dataset.provider);
       });
+      bar.style.display = shown > 1 ? 'flex' : 'none';
     }
 
     const lbar = $('linear-auth-mode');
@@ -207,6 +258,8 @@
       });
     }
     $('setup-load-hint').innerHTML=window.i18n.t('setup.hintHtml', 'Paste a PAT, then fill in your Organization and Project (both are in your dev.azure.com/&lt;org&gt;/&lt;project&gt; URL). The project list fills in automatically once the org is set.');
+    hideOauthExpired();
+    layoutOauthPane();
     try{$('oauth-redirect').value=api.oauthRedirectUri();}catch(e){$('oauth-redirect').value=window.i18n.t('setup.oauth.availableOnceLoaded', '(available once the extension is loaded)');}
     const cfg=api.getConfig();   // promise — fill async
     cfg.then(c=>{
@@ -215,11 +268,13 @@
       $('setup-expiry').value=expiry;
       syncSetupExpiryPicker(expiry);
       updateSetupExpiryInfo();
-      $('oauth-client').value=c.oauthClientId||'';
+      const ownCid=(c.oauthClientId&&c.oauthClientId!==defaultAdoClientId())?c.oauthClientId:'';
+      $('oauth-client').value=ownCid;
       const t=c.oauthTenant||'organizations';
       if(t==='organizations'){$('oauth-tenant-mode').value='organizations';$('oauth-tenant-id').value='';}
       else{$('oauth-tenant-mode').value='custom';$('oauth-tenant-id').value=t;}
       updateTenantField();
+      if(hasDefaultAdoClientId())$('oauth-advanced').open=!!ownCid||t!=='organizations';
       setAuthPane(c.authMode==='oauth'?'oauth':'pat');
       $('oauth-status').innerHTML=(c.authMode==='oauth'&&c.oauthAccess)?(currentUser?('<ui-icon name="check"></ui-icon> '+window.i18n.t('setup.oauth.signedInAs', 'Signed in as {name}', {name: htmlEsc(currentUser)})):'<ui-icon name="check"></ui-icon> '+window.i18n.t('setup.oauth.signedIn', 'Signed in')):'';
       const signedIn=(c.authMode==='oauth')?!!c.oauthAccess:!!c.pat;
@@ -514,6 +569,8 @@
     setAuthPane,
     updateTenantField,
     doOauthSignIn,
+    wireOauthExpired,
+    handleOauthExpired,
     showSetup,
     hideSetup,
     handle401,

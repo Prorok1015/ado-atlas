@@ -73,6 +73,7 @@
     auto:         { default: null, scope: 'sync',   area: 'sync',  type: 'number' },
     showEmpty:    { default: null, scope: 'sync',   area: 'sync',  type: 'bool'   },
     boardGroup:   { default: null, scope: 'sync',   area: 'sync',  type: 'string' },
+    boardColumns: { default: null, scope: 'sync',   area: 'sync',  type: 'json'   }, // { "<org>/<project>": { order:[state], hidden:[state] } } — states differ per project
     sprintGroup:  { default: null, scope: 'sync',   area: 'sync',  type: 'string' },
     tlZoom:       { default: null, scope: 'sync',   area: 'sync',  type: 'string' },
     tlGroup:      { default: null, scope: 'sync',   area: 'sync',  type: 'string' },

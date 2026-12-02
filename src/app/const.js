@@ -62,8 +62,11 @@ const StateCategory = Object.freeze({
 });
 window.StateCategory = StateCategory;
 
+// The one place the author's contact address lives (Roadmap panel).
+const CONTACT_EMAIL='support.ado.atlas@gmail.com';
+
 // Forward namespace API (bare names above stay valid for current callers).
 // `$` and the mutable `typeList` are intentionally left as bare globals —
 // `$` is the universal DOM alias; `typeList` migrates to App.state later.
-App.const = { StateCategory, TYPE_COLOR, tyVar, tyColor, PRIO_COLOR, prioColor, STATE_COLOR, stateColor, STATE_ORDER, orderStates, cmpBySort, TYPES, typeNames, hexToRgb };
+App.const = { StateCategory, TYPE_COLOR, tyVar, tyColor, PRIO_COLOR, prioColor, STATE_COLOR, stateColor, STATE_ORDER, orderStates, cmpBySort, TYPES, typeNames, hexToRgb, CONTACT_EMAIL };
 

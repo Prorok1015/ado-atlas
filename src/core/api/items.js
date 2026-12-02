@@ -101,6 +101,7 @@ async function addDependency(fromId, toId) {
       value: { rel: "System.LinkTypes.Dependency-Forward", url: `${proj}/_apis/wit/workitems/${toId}` } },
   ];
   const r = await req("PATCH", `${proj}/_apis/wit/workitems/${fromId}?${API_VERSION}`, ops, "application/json-patch+json");
+  noteRev(r.id, r.rev);
   return { id: r.id, rev: r.rev };
 }
 
@@ -124,7 +125,9 @@ async function removeDependency(fromId, toId) {
       { op: "test", path: "/rev", value: d.rev },
       { op: "remove", path: `/relations/${idx}` },
     ];
-    return await req("PATCH", `${proj}/_apis/wit/workitems/${host}?${API_VERSION}`, ops, "application/json-patch+json");
+    const r = await req("PATCH", `${proj}/_apis/wit/workitems/${host}?${API_VERSION}`, ops, "application/json-patch+json");
+    noteRev(r.id, r.rev);
+    return r;
   }
   const r1 = await tryRemoveFrom(fromId, toId);
   if (r1) return { id: r1.id, rev: r1.rev };
@@ -195,6 +198,7 @@ async function addAttachmentLink(wid, attUrl, name, comment) {
   }];
   const r = await req("PATCH", `${proj}/_apis/wit/workitems/${wid}?${API_VERSION}&$expand=relations`,
     ops, "application/json-patch+json");
+  noteRev(r.id, r.rev);
   return { id: r.id, rev: r.rev, attachments: attachmentsFromRelations(r.relations) };
 }
 
@@ -213,12 +217,36 @@ async function removeAttachmentLink(wid, attUrl) {
   ];
   const r = await req("PATCH", `${proj}/_apis/wit/workitems/${wid}?${API_VERSION}&$expand=relations`,
     ops, "application/json-patch+json");
+  noteRev(r.id, r.rev);
   return { id: r.id, rev: r.rev, attachments: attachmentsFromRelations(r.relations) };
+}
+
+// Every write that bumps an item's rev records the new rev on the cached node, so the
+// next updateItem's /rev test op (C04) doesn't fail against our own previous write.
+function noteRev(wid, rev) {
+  if (wid == null || rev == null || typeof App === "undefined" || !App.state || !App.state.store || !App.state.store.nodes) return;
+  const n = App.state.store.nodes[AdoLib.gidMake ? AdoLib.gidMake('ado', wid) : `ado:${wid}`];
+  if (n && !(n.rev > rev)) n.rev = rev;
+}
+
+// Writes to one item run one at a time: two overlapping saves would otherwise both
+// read the same cached rev and the second would 409 against the first.
+const writeChains = new Map();
+function serialWrite(wid, fn) {
+  const key = String(wid);
+  const p = (writeChains.get(key) || Promise.resolve()).then(fn);
+  const tail = p.catch(() => {});
+  writeChains.set(key, tail);
+  tail.then(() => { if (writeChains.get(key) === tail) writeChains.delete(key); });
+  return p;
 }
 
 // Body shape mirrors the old /api/item PATCH endpoint: friendly aliases
 // (title/state/assigned/iteration/desc/ac/priority/estimate/start/target/due).
-async function updateItem(wid, body, expectedRev) {
+function updateItem(wid, body, expectedRev) {
+  return serialWrite(wid, () => updateItemNow(wid, body, expectedRev));
+}
+async function updateItemNow(wid, body, expectedRev) {
   let wtype = null;
   let targetField = FIELD_REGISTRY.target.ref;
   
@@ -368,13 +396,15 @@ async function updateItem(wid, body, expectedRev) {
   const proj = await projUrl();
   try {
     const d = await req("PATCH", `${proj}/_apis/wit/workitems/${wid}?${API_VERSION}`, ops, "application/json-patch+json");
+    noteRev(d.id, d.rev);
     return { id: d.id, rev: d.rev };
   } catch (e) {
-    if (e.message && e.message.includes("409")) {
+    // ADO answers a failed /rev test with 412 (VS403351), not 409.
+    if (e.message && /\b(409|412)\b|VS403351/.test(e.message)) {
       if (typeof window !== "undefined" && window.customAlert) {
         window.customAlert(
           "Conflict detected: This work item has been modified by someone else. Please refresh the page to load the latest changes and prevent overwriting their work.",
-          "Save Conflict (409)"
+          "Save Conflict"
         );
       }
     }
@@ -382,31 +412,63 @@ async function updateItem(wid, body, expectedRev) {
   }
 }
 
-async function comment(wid, text) {
+function cachedRev(wid) {
+  if (typeof App === "undefined" || !App.state || !App.state.store || !App.state.store.nodes) return null;
+  const n = App.state.store.nodes[AdoLib.gidMake ? AdoLib.gidMake('ado', wid) : `ado:${wid}`];
+  return n && n.rev != null ? n.rev : null;
+}
+
+// A comment bumps the item's rev by one but the response doesn't say so. Adopt the
+// fresh rev only when it is exactly ours + 1, so an edit by someone else in between
+// still surfaces as a conflict on the next save.
+async function syncRevAfterComment(proj, wid, revBefore) {
+  if (revBefore == null) return;
+  try {
+    const w = await req("GET", `${proj}/_apis/wit/workitems/${wid}?fields=System.Rev&${API_VERSION}`);
+    if (w && w.rev === revBefore + 1) noteRev(wid, w.rev);
+  } catch (_) {}
+}
+
+function comment(wid, text) {
+  return serialWrite(wid, () => commentNow(wid, text));
+}
+async function commentNow(wid, text) {
   text = (text || "").trim();
   if (!text) throw new Error("empty");
   const proj = await projUrl();
   const { org, project } = await getConfig();
   const mdOpts = (org && project) ? { workItemBase: `https://dev.azure.com/${encodeURIComponent(org)}/${encodeURIComponent(project)}/_workitems/edit` } : undefined;
   const htmlText = AdoLib.mdToHtml(text, mdOpts);
+  const revBefore = cachedRev(wid);
   await req("POST", `${proj}/_apis/wit/workItems/${wid}/comments?api-version=7.1-preview.3`, { text: htmlText });
+  await syncRevAfterComment(proj, wid, revBefore);
   return { ok: true };
 }
 
-async function updateComment(wid, commentId, text) {
+function updateComment(wid, commentId, text) {
+  return serialWrite(wid, () => updateCommentNow(wid, commentId, text));
+}
+async function updateCommentNow(wid, commentId, text) {
   text = (text || "").trim();
   if (!text) throw new Error("empty");
   const proj = await projUrl();
   const { org, project } = await getConfig();
   const mdOpts = (org && project) ? { workItemBase: `https://dev.azure.com/${encodeURIComponent(org)}/${encodeURIComponent(project)}/_workitems/edit` } : undefined;
   const htmlText = AdoLib.mdToHtml(text, mdOpts);
+  const revBefore = cachedRev(wid);
   await req("PATCH", `${proj}/_apis/wit/workItems/${wid}/comments/${commentId}?api-version=7.1-preview.3`, { text: htmlText });
+  await syncRevAfterComment(proj, wid, revBefore);
   return { ok: true };
 }
 
-async function deleteComment(wid, commentId) {
+function deleteComment(wid, commentId) {
+  return serialWrite(wid, () => deleteCommentNow(wid, commentId));
+}
+async function deleteCommentNow(wid, commentId) {
   const proj = await projUrl();
+  const revBefore = cachedRev(wid);
   await req("DELETE", `${proj}/_apis/wit/workItems/${wid}/comments/${commentId}?api-version=7.1-preview.3`);
+  await syncRevAfterComment(proj, wid, revBefore);
   return { ok: true };
 }
 
@@ -534,7 +596,10 @@ async function deleteItem(wid) {
 // Re-parent an item: remove its current Hierarchy-Reverse (parent) link and add
 // a new one. Pass newParentId="" / null to detach (make it a root). Uses a /rev
 // test op so a concurrent edit fails loudly instead of clobbering.
-async function setParent(wid, newParentId) {
+function setParent(wid, newParentId) {
+  return serialWrite(wid, () => setParentNow(wid, newParentId));
+}
+async function setParentNow(wid, newParentId) {
   const proj = await projUrl();
   const d = await req("GET", `${proj}/_apis/wit/workitems/${wid}?${API_VERSION}&$expand=relations`);
   const rels = d.relations || [];
@@ -547,6 +612,7 @@ async function setParent(wid, newParentId) {
   }
   if (ops.length === 1) throw new Error("no parent change");   // nothing to remove and nothing to add
   const r = await req("PATCH", `${proj}/_apis/wit/workitems/${wid}?${API_VERSION}`, ops, "application/json-patch+json");
+  noteRev(r.id, r.rev);
   return { id: r.id, rev: r.rev, parent: (r.fields || {})[FIELD_REGISTRY.parent.ref] || null };
 }
 

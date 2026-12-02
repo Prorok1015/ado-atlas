@@ -52,13 +52,16 @@
   async function renderBoard(){
     const token=++App.state.boardToken;
     const iters=await getIterations();
+    if(boardGroup==='state')colScope=await boardColScope();
     if(token!==App.state.boardToken)return;                     // a newer renderBoard started — bail out
     const el=$('board');el.innerHTML='';
+    updateColsControl();
     const today=new Date().toISOString().slice(0,10);
     const info={},finish={};iters.forEach(it=>{info[it.path]=it;finish[it.path]=it.finish;});
     const items=App.state.store.roots.map(id=>App.state.store.nodes[id]).filter(Boolean);   // SAME data as tree/graph
     if(boardGroup==='assignee'){renderBoardByAssignee(el,items);setStatus(`${items.length} items`+capNote());annotateBoardTimes();return;}
-    if(boardGroup==='state'){renderBoardByState(el,items);setStatus(`${items.length} items`+capNote());annotateBoardTimes();return;}
+    if(boardGroup==='state'){const hidN=renderBoardByState(el,items);
+      setStatus(`${items.length} items`+(hidN?' · '+window.i18n.t('board.cols.hiddenItems',{count:hidN}):'')+capNote());annotateBoardTimes();return;}
     const groups=new Map();
     items.forEach(n=>{const k=info[n.iteration]?n.iteration:'__none__';if(!groups.has(k))groups.set(k,[]);groups.get(k).push(n);});
     groups.forEach(arr=>arr.sort(cmpBySort));  // order within column = toolbar Sort
@@ -139,7 +142,9 @@
     let keys=[...groups.keys()].filter(k=>k);
     if($('board').classList.contains('showempty'))    // "∅ empty" on: also show project states with no items
       projectStates.forEach(s=>{if(!groups.has(s))keys.push(s);});
-    const cols=orderStates(keys);
+    const lay=AdoLib.resolveBoardColumns(orderStates(keys),colPref());
+    const cols=lay.visible;
+    const hiddenItems=lay.hidden.reduce((s,k)=>s+(groups.get(k)||[]).length,0);
     if(groups.has(''))cols.push('');                  // items with no state last (rare)
     const fragment=document.createDocumentFragment();
     cols.forEach(k=>{
@@ -154,6 +159,116 @@
       col.append(h,wrap);fragment.appendChild(col);
     });
     el.appendChild(fragment);
+    return hiddenItems;
+  }
+
+  /* ---- by-State column layout: hide / reorder, persisted per project in the boardColumns pref ---- */
+  let colScope='';
+  // States differ per project, so the layout is keyed by org/project (repo/team on other backends).
+  async function boardColScope(){
+    try{
+      const p=App.backend&&App.backend.active;
+      const c=(p&&typeof p.getConfig==='function')?await p.getConfig():await api.getConfig();
+      return (c.org||(App.backend&&App.backend.activeId)||'')+'/'+(c.project||projectName);
+    }catch(e){return '/'+projectName;}
+  }
+  function colPrefAll(){
+    try{const o=JSON.parse(App.prefs.get('boardColumns')||'null');return o&&typeof o==='object'&&!Array.isArray(o)?o:{};}
+    catch(e){return {};}
+  }
+  function colPref(){return colPrefAll()[colScope]||null;}
+  function writeColPref(p,focus){
+    const all=colPrefAll();
+    const order=p&&p.order||[],hidden=p&&p.hidden||[];
+    if(order.length||hidden.length)all[colScope]={order,hidden};else delete all[colScope];
+    if(Object.keys(all).length)App.prefs.set('boardColumns',JSON.stringify(all));else App.prefs.remove('boardColumns');
+    renderBoard();
+    renderColsPanel(focus);
+  }
+  function stateCounts(){
+    const c={};
+    App.state.store.roots.forEach(k=>{const s=(App.state.store.nodes[k]||{}).state;if(s)c[s]=(c[s]||0)+1;});
+    return c;
+  }
+  // Every state the panel can offer: loaded items first, then the project's process states (same as "∅ empty").
+  function knownStates(){
+    const s=new Set(Object.keys(stateCounts()));
+    projectStates.forEach(x=>{if(x)s.add(x);});
+    return orderStates([...s]);
+  }
+  function updateColsControl(){
+    const wrap=$('boardcols');if(!wrap)return;
+    const on=App.state.mode==='board'&&boardGroup==='state';
+    wrap.style.display=on?'inline-flex':'none';
+    if(!on){toggleColsPanel(false);return;}
+    const n=AdoLib.resolveBoardColumns(knownStates(),colPref()).hidden.length;
+    $('boardcols_count').textContent=n?window.i18n.t('board.cols.hiddenBadge',{count:n}):'';
+  }
+  // Keeps saved entries for states that aren't loaded right now (e.g. filtered out) so they survive an edit.
+  function saveCols(order,hidden,focus){
+    const prev=colPref()||{},known=new Set(knownStates());
+    const rest=a=>(Array.isArray(a)?a:[]).filter(s=>!known.has(s));
+    writeColPref({order:order?order.concat(rest(prev.order)):(Array.isArray(prev.order)?prev.order:[]),hidden:hidden.concat(rest(prev.hidden))},focus);
+  }
+  function renderColsPanel(focus){
+    const p=$('boardcolspanel'),list=$('boardcols_list');
+    if(!p||!list||p.style.display==='none')return;
+    const lay=AdoLib.resolveBoardColumns(knownStates(),colPref()),hid=new Set(lay.hidden),counts=stateCounts(),t=window.i18n.t;
+    list.innerHTML='';
+    lay.order.forEach((s,i)=>{
+      const row=document.createElement('div');row.className='bcols-row'+(hid.has(s)?' off':'');
+      row.setAttribute('role','listitem');row.draggable=true;row.dataset.state=s;
+      const e=htmlEsc(s),up=htmlEsc(t('board.cols.moveUp',{state:s})),dn=htmlEsc(t('board.cols.moveDown',{state:s}));
+      row.innerHTML=`<span class="grip" aria-hidden="true">⋮⋮</span>`+
+        `<label><input type="checkbox"${hid.has(s)?'':' checked'}><span class="sbadge" style="background:${stateColor(s)}" title="${e}">${e}</span><span class="n">${counts[s]||0}</span></label>`+
+        `<button class="btn" data-d="-1" title="${up}" aria-label="${up}"${i?'':' disabled'}>↑</button>`+
+        `<button class="btn" data-d="1" title="${dn}" aria-label="${dn}"${i<lay.order.length-1?'':' disabled'}>↓</button>`;
+      list.appendChild(row);
+    });
+    if(focus){   // keep keyboard focus on the control that was used, after the rebuild
+      const row=[...list.children].find(r=>r.dataset.state===focus.state);
+      const el=row&&(focus.d?row.querySelector(`button[data-d="${focus.d}"]:not([disabled])`)||row.querySelector('button:not([disabled])'):row.querySelector('input'));
+      if(el)el.focus();
+    }
+  }
+  function toggleColsPanel(show){
+    const p=$('boardcolspanel'),b=$('boardcols_btn');if(!p||!b)return;
+    if(show===undefined)show=p.style.display==='none';
+    if(!show&&p.style.display==='none')return;
+    p.style.display=show?'flex':'none';b.classList.toggle('on',show);b.setAttribute('aria-expanded',String(show));
+    if(show){renderColsPanel();if(window.LayerManager)window.LayerManager.open(p,null,{isPopover:true});}
+    else if(window.LayerManager)window.LayerManager.close(p);
+  }
+  function initColsPanel(){
+    const p=$('boardcolspanel'),b=$('boardcols_btn'),list=$('boardcols_list');if(!p||!b||!list)return;
+    b.onclick=e=>{e.stopPropagation();toggleColsPanel();};
+    $('boardcols_reset').onclick=()=>writeColPref(null);
+    document.addEventListener('mousedown',e=>{if(p.style.display!=='none'&&!p.contains(e.target)&&!b.contains(e.target))toggleColsPanel(false);});
+    document.addEventListener('keydown',e=>{if(e.key==='Escape'&&p.style.display!=='none')toggleColsPanel(false);});
+    const order=()=>[...list.children].map(r=>r.dataset.state);
+    list.addEventListener('change',e=>{
+      const row=e.target.closest('.bcols-row');if(!row)return;
+      const hidden=[...list.children].filter(r=>!r.querySelector('input').checked).map(r=>r.dataset.state);
+      saveCols(null,hidden,{state:row.dataset.state});
+    });
+    list.addEventListener('click',e=>{
+      const btn=e.target.closest('button[data-d]');if(!btn)return;
+      const s=btn.closest('.bcols-row').dataset.state,d=+btn.dataset.d;
+      saveCols(AdoLib.moveBoardColumn(order(),s,d),AdoLib.resolveBoardColumns(knownStates(),colPref()).hidden,{state:s,d:btn.dataset.d});
+    });
+    let dragS=null;
+    list.addEventListener('dragstart',e=>{const r=e.target.closest('.bcols-row');if(!r)return;dragS=r.dataset.state;r.classList.add('dragging');e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain',dragS);});
+    list.addEventListener('dragend',()=>{dragS=null;list.querySelectorAll('.dragging,.dropover').forEach(r=>r.classList.remove('dragging','dropover'));});
+    list.addEventListener('dragover',e=>{
+      const r=e.target.closest('.bcols-row');if(!dragS||!r)return;e.preventDefault();
+      list.querySelectorAll('.dropover').forEach(x=>{if(x!==r)x.classList.remove('dropover');});r.classList.add('dropover');
+    });
+    list.addEventListener('drop',e=>{
+      const r=e.target.closest('.bcols-row');if(!dragS||!r)return;e.preventDefault();
+      const o=order(),from=o.indexOf(dragS),to=o.indexOf(r.dataset.state);
+      if(from<0||to<0||from===to)return;
+      saveCols(AdoLib.moveBoardColumn(o,dragS,to-from),AdoLib.resolveBoardColumns(knownStates(),colPref()).hidden);
+    });
   }
   function boardCard(n,finish,today){
     const due=n.target?n.target.slice(0,10):(finish?finish.slice(0,10):null);
@@ -213,9 +328,10 @@
     const res=await api.pool(ids.map(id=>async()=>{try{await api.updateItem(id,{[field]:val});if(App.state.store.nodes[id])App.state.store.nodes[id][field]=val;return true;}catch(e){return false;}}),6);
     boardBusy=false;loadEnd();
     const ok=res.filter(Boolean).length,fail=res.length-ok;
-    if(ok)pushAction(`move ${ids.length} item(s)`,
-      async()=>{await api.pool(olds.map(o=>async()=>{try{await api.updateItem(o.id,{[field]:(o.old==null?'':o.old)});}catch(e){}}),6);await afterUndo(null);},
-      async()=>{await api.pool(ids.map(id=>async()=>{try{await api.updateItem(id,{[field]:val});}catch(e){}}),6);await afterUndo(null);});
+    const done=olds.filter((_,i)=>res[i]);
+    if(ok)pushAction(`move ${ok} item(s)`,
+      ()=>replayEach(done,o=>api.updateItem(o.id,{[field]:(o.old==null?'':o.old)})),
+      ()=>replayEach(done,o=>api.updateItem(o.id,{[field]:val})));
     setStatus(`moved ${ok} item(s)`+(fail?`, ${fail} failed`:''),!!fail);
     renderBoard();
   }
@@ -361,5 +477,5 @@
     renderViewHelp();
   }
 
-  App.board = { annotateBoardTimes, renderBoard, renderBoardByAssignee, renderBoardByState, boardCard, moveCard, moveCards, startCardDrag, renderSprint, annotateSprintTimes, openSprint, backToBoard };
+  App.board = { annotateBoardTimes, renderBoard, renderBoardByAssignee, renderBoardByState, updateColsControl, initColsPanel, boardCard, moveCard, moveCards, startCardDrag, renderSprint, annotateSprintTimes, openSprint, backToBoard };
 })(window.App);

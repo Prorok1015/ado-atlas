@@ -31,13 +31,21 @@
   <button class="btn save" id="newbtn" data-i18n-title="toolbar.new.title" title="create a new work item (N)"><ui-icon name="plus"></ui-icon> <span data-i18n="toolbar.new">New</span></button>
   <button class="btn" id="undobtn" data-i18n-title="toolbar.undo.title" title="undo (Ctrl/Cmd+Z)" disabled><ui-icon name="undo"></ui-icon></button>
   <button class="btn" id="redobtn" data-i18n-title="toolbar.redo.title" title="redo (Ctrl/Cmd+Shift+Z or Ctrl+Y)" disabled><ui-icon name="redo"></ui-icon></button>
-  <div class="seg" id="mode" role="tablist"><button data-m="tree" class="on" role="tab" aria-selected="true" data-i18n="toolbar.mode.tree">Tree</button><button data-m="graph" role="tab" aria-selected="false" data-i18n="toolbar.mode.graph">Graph</button><button data-m="board" role="tab" aria-selected="false" data-i18n="toolbar.mode.board">Board</button><button data-m="timeline" role="tab" aria-selected="false" data-i18n="toolbar.mode.timeline">Timeline</button><button data-m="analytics" data-pro-feature="analytics" data-pro-ready style="position: relative;" role="tab" aria-selected="false" data-i18n-title="toolbar.analytics.title" title="Process analytics: Cycle Time, Flow Efficiency, WIP trends (Pro)"><span data-i18n="toolbar.analytics">Analytics</span></button></div>
+  <div class="seg" id="mode" role="tablist"><button data-m="tree" class="on" role="tab" aria-selected="true" data-i18n="toolbar.mode.tree">Tree</button><button data-m="graph" role="tab" aria-selected="false" data-i18n="toolbar.mode.graph">Graph</button><button data-m="board" role="tab" aria-selected="false" data-i18n="toolbar.mode.board">Board</button><button data-m="timeline" role="tab" aria-selected="false" data-i18n="toolbar.mode.timeline">Timeline</button><button data-m="analytics" role="tab" aria-selected="false" data-i18n-title="toolbar.analytics.title" title="Process analytics: Cycle Time, Flow Efficiency, WIP trends"><span data-i18n="toolbar.analytics">Analytics</span></button></div>
   <div class="seg" id="emode" style="display:none"><button data-e="hierarchy" class="on" data-i18n-title="toolbar.emode.hier.title" title="just hierarchy (compound boxes)" data-i18n="toolbar.emode.hier">Hier</button><button data-e="dep" data-i18n-title="toolbar.emode.dep.title" title="add dependency arrows" data-i18n="toolbar.emode.dep">+ Deps</button></div>
   <div class="seg" id="dir" style="display:none"><button data-d="TB"><ui-icon name="arrow-up-down"></ui-icon> <span data-i18n="toolbar.dir.v">V</span></button><button data-d="LR" class="on"><ui-icon name="arrow-left-right"></ui-icon> <span data-i18n="toolbar.dir.h">H</span></button></div>
   <div class="seg" id="grp" style="display:none"><button data-g="sprint" class="on" data-i18n="toolbar.group.sprint">by Sprint</button><button data-g="state" data-i18n="toolbar.group.state">by State</button><button data-g="assignee" data-i18n="toolbar.group.assignee">by Assignee</button></div>
   <div class="seg" id="tlzoom" style="display:none" role="tablist" data-i18n-title="toolbar.tlzoom.title" title="timeline zoom"><button data-z="day" role="tab" aria-selected="false" data-i18n="toolbar.tlzoom.day">Day</button><button data-z="week" class="on" role="tab" aria-selected="true" data-i18n="toolbar.tlzoom.week">Week</button><button data-z="month" role="tab" aria-selected="false" data-i18n="toolbar.tlzoom.month">Month</button></div>
   <select id="tl_group" data-i18n-title="toolbar.tlgroup.title" title="group timeline rows" style="display:none"><option value="none" data-i18n="toolbar.tlgroup.none">group: none</option><option value="sprint" data-i18n="toolbar.group.sprint">by Sprint</option><option value="state" data-i18n="toolbar.group.state">by State</option><option value="assignee" data-i18n="toolbar.group.assignee">by Assignee</option><option value="type" data-i18n="toolbar.group.type">by Type</option></select>
   <button class="btn" id="empty_btn" data-i18n-title="toolbar.empty.title" title="show empty columns (sprints / states / assignees)" style="display:none"><ui-icon name="slash"></ui-icon> <span data-i18n="toolbar.empty">empty</span></button>
+  <span class="popwrap" id="boardcols" style="display:none">
+    <button class="btn" id="boardcols_btn" aria-haspopup="dialog" aria-expanded="false" data-i18n-title="board.cols.title" title="show, hide and reorder state columns"><ui-icon name="layout"></ui-icon> <span data-i18n="board.cols.label">Columns</span><span id="boardcols_count"></span></button>
+    <div id="boardcolspanel" role="dialog" aria-labelledby="boardcols_head" style="display:none">
+      <div class="bcols-head" id="boardcols_head" data-i18n="board.cols.heading">State columns</div>
+      <div id="boardcols_list" role="list"></div>
+      <div class="mrow-full"><button class="btn" id="boardcols_reset" data-i18n="board.cols.reset">Reset to default</button></div>
+    </div>
+  </span>
   <div class="split-btn" id="filter-split">
     <button class="btn" id="filt_btn" data-i18n-title="toolbar.filters.title" title="filters, search &amp; sort"><span data-i18n="toolbar.filters">Filters</span> <span id="filt_count"></span></button>
     <button class="btn icon" id="followed_btn" data-i18n-title="toolbar.followed.title" title="Filter by followed items"><ui-icon name="star"></ui-icon></button>
@@ -51,8 +59,6 @@
     <div id="exportpanel" style="display:none">
       <div class="mrow mrow-full"><button class="btn" id="export_csv_btn" data-x="csv"><ui-icon name="download"></ui-icon> <span data-i18n="export.csv">CSV</span></button></div>
       <div class="mrow mrow-full"><button class="btn" id="export_json_btn" data-x="json"><ui-icon name="file-code"></ui-icon> <span data-i18n="export.json">JSON</span></button></div>
-      <div class="mrow mrow-full" style="position: relative;"><button class="btn pro-glow" id="export_pdf_btn" data-pro-feature="export" data-i18n-title="export.pdf.title" title="High-resolution PDF / Excel export (Pro)"><ui-icon name="file-text"></ui-icon> <span data-i18n="export.pdf">PDF</span></button></div>
-      <div class="mrow mrow-full" style="position: relative;"><button class="btn pro-glow" id="export_excel_btn" data-pro-feature="export" data-i18n-title="export.excel.title" title="High-resolution PDF / Excel export (Pro)"><ui-icon name="table"></ui-icon> <span data-i18n="export.excel">Excel</span></button></div>
     </div>
   </span>
   <span class="patbadge" id="patbadge" data-i18n-title="toolbar.patbadge.title" title="PAT validity"></span>
@@ -98,7 +104,7 @@
           <option value="172800" selected data-i18n="settings.dur.2days">2 days</option>
           <option value="604800" data-i18n="settings.dur.1week">1 week</option>
         </select></div>
-      <div class="mrow"><span><span data-i18n="settings.telemetry">Usage analytics</span><span class="logic-hint" data-i18n-tooltip="help.telemetry" data-tooltip-html="<b>Usage Analytics</b><br/>Send anonymous usage stats (which views/features are used) to help improve the extension. No work-item data, credentials, or personal info is ever sent."><ui-icon name="help"></ui-icon></span></span>
+      <div class="mrow" id="telemetry-row" style="display:none"><span><span data-i18n="settings.telemetry">Usage analytics</span><span class="logic-hint" data-i18n-tooltip="help.telemetry" data-tooltip-html="<b>Usage Analytics</b><br/>Send anonymous usage stats (which views/features are used) to help improve the extension. No work-item data, credentials, or personal info is ever sent."><ui-icon name="help"></ui-icon></span></span>
         <button class="btn" id="f_telemetry" data-i18n-title="settings.telemetry.title" title="toggle anonymous usage analytics"><ui-icon name="bar-chart"></ui-icon> <span id="f_telemetry_label">on</span></button></div>
       <div class="mrow mrow-full" style="display:flex;gap:6px;align-items:stretch">
         <button class="btn" id="cz_open" style="flex:1" data-i18n-title="settings.customizeLayout.title" title="reorder / show-hide toolbar buttons and work-item panel fields"><ui-icon name="layout"></ui-icon> <span data-i18n="settings.customizeLayout">Customize layout…</span></button>
@@ -106,8 +112,8 @@
       </div>
       <div class="mrow mrow-full"><button class="btn" id="tutorialbtn" data-i18n-title="settings.tours.title" title="Replay interactive feature tours"><ui-icon name="book"></ui-icon> <span data-i18n="settings.tours">Interactive Tours…</span></button></div>
       <div class="mrow mrow-full"><button class="btn btn-ai" id="ai_settings_btn" style="position: relative;" data-i18n-title="settings.aiModels.title" title="Configure on-device or cloud AI models"><ui-icon name="sparkles"></ui-icon> <span data-i18n="settings.aiModels">AI Models & Connections…</span> <span class="ai-beta-badge-tiny" style="position: absolute; top: -0.385rem; right: -0.385rem; font-size: 0.615rem; padding: 0.077rem 0.308rem; pointer-events: none; z-index: 5;">BETA</span></button></div>
-      <div class="mrow mrow-full"><button class="btn" id="settingsbtn" data-i18n-title="settings.connection.title" title="Configure connection &amp; authentication for Azure DevOps or Linear"><ui-icon name="settings"></ui-icon> <span data-i18n="settings.connection">Tracker Connection &amp; Auth…</span></button></div>
-      <div class="mrow mrow-full"><button class="btn pro-glow" id="pro_explore_btn" style="position:relative" data-i18n-title="settings.explorePro.title" title="See everything in ADO Atlas Pro"><ui-icon name="gem"></ui-icon> <span data-i18n="settings.explorePro">Explore ADO Atlas Pro</span> <span class="pro-badge-tiny" style="position:absolute; top:-0.385rem; right:-0.385rem; pointer-events:none; z-index:5;"><ui-icon name="gem"></ui-icon>PRO</span></button></div>
+      <div class="mrow mrow-full"><button class="btn" id="settingsbtn" data-i18n-title="settings.connection.title" title="Configure connection &amp; authentication for Azure DevOps"><ui-icon name="settings"></ui-icon> <span data-i18n="settings.connection">Tracker Connection &amp; Auth…</span></button></div>
+      <div class="mrow mrow-full"><button class="btn" id="roadmap_btn" data-i18n-title="settings.roadmap.title" title="Features that are planned but not built yet"><ui-icon name="map"></ui-icon> <span data-i18n="settings.roadmap">Roadmap &amp; ideas</span></button></div>
     </div>
   </span>
 </div>
@@ -365,6 +371,12 @@
   </div>
 </div>
 <div id="statusbar"><span id="status"></span></div>
+<div id="oauth-expired-bar" role="status" style="display:none;position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:9000;gap:10px;align-items:center;background:var(--panel);color:var(--txt);border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:8px;padding:8px 12px;box-shadow:0 6px 24px rgba(0,0,0,.35);max-width:calc(100vw - 32px);font-size:13px">
+  <ui-icon name="alert-triangle"></ui-icon>
+  <span id="oauth-expired-msg" data-i18n="auth.oauthExpiredBar">Your Microsoft sign-in expired.</span>
+  <button class="btn save" id="oauth-expired-signin" data-i18n="auth.signInAgain">Sign in again</button>
+  <button class="btn" id="oauth-expired-close" data-i18n-title="common.close" title="Close" style="padding:2px 8px"><ui-icon name="x"></ui-icon></button>
+</div>
 
 <!-- New work item modal: create an item from scratch (no parent required).
      Parent is optional — leave blank for a top-level item. -->
@@ -567,7 +579,7 @@
   <div id="setup-box">
     <h2 data-i18n="setup.title">Connect Tracker</h2>
 
-    <div class="seg" id="setup-provider-mode" style="display:flex; width:100%; margin-bottom:14px">
+    <div class="seg" id="setup-provider-mode" style="display:none; width:100%; margin-bottom:14px">
       <button type="button" data-provider="ado" class="on" style="flex:1; text-align:center;" data-i18n="setup.provider.ado">Azure DevOps</button>
       <button type="button" data-provider="linear" style="flex:1; text-align:center;" data-i18n="setup.provider.linear">Linear</button>
       <button type="button" data-provider="github" style="flex:1; text-align:center;" data-i18n="setup.provider.github">GitHub Issues</button>
@@ -600,29 +612,35 @@
     </div>
 
     <div id="auth-oauth" style="display:none">
-      <button class="btn save" style="position:relative; width:100%; justify-content:center; margin-bottom:12px" data-pro-feature="hosted_oauth" data-i18n-title="setup.oauth.oneClick.title" title="Sign in with Microsoft in one click — no Entra app registration required (Pro)"><ui-icon name="key"></ui-icon> <span data-i18n="setup.oauth.oneClick">1-Click Microsoft Sign-in</span></button>
-      <p style="text-align:center; color:var(--muted); font-size:12px; margin:0 0 12px" data-i18n="setup.oauth.orRegister">— or register your own app (free) —</p>
-      <p data-i18n-html="setup.oauth.intro">Sign in with your Microsoft (Entra ID) account — no token to copy, and it
+      <p id="oauth-intro-builtin" data-i18n="setup.oauth.introBuiltin" style="display:none">Sign in with your work or school Microsoft account — no token to copy.</p>
+      <p id="oauth-intro-own" data-i18n-html="setup.oauth.intro">Sign in with your Microsoft (Entra ID) account — no token to copy, and it
          refreshes automatically. A one-time app registration is required; see
          <a href="https://prorok1015.github.io/ado-atlas/oauth-setup.html" target="_blank" rel="noopener noreferrer">the setup guide</a>.</p>
-      <label data-i18n="setup.oauth.clientId">Application (client) ID</label>
-      <input id="oauth-client" placeholder="00000000-0000-0000-0000-000000000000" autocomplete="off">
-      <label data-i18n="setup.oauth.tenant">Account type / tenant</label>
-      <select id="oauth-tenant-mode" style="width:100%">
-        <option value="organizations" data-i18n="setup.oauth.tenant.work">Work or school account</option>
-        <option value="custom" data-i18n="setup.oauth.tenant.custom">Specific tenant ID…</option>
-      </select>
-      <input id="oauth-tenant-id" data-i18n-placeholder="setup.oauth.tenantId.placeholder" placeholder="tenant ID (GUID)" autocomplete="off" style="display:none">
+      <details id="oauth-advanced" open>
+        <summary id="oauth-advanced-summary" data-i18n="setup.oauth.ownApp" style="cursor:pointer;color:var(--muted);font-size:12px;margin:8px 0">Use my own app registration</summary>
+        <label data-i18n="setup.oauth.clientId">Application (client) ID</label>
+        <input id="oauth-client" placeholder="00000000-0000-0000-0000-000000000000" autocomplete="off">
+        <p class="hint" id="oauth-client-hint" data-i18n="setup.oauth.ownClientHint">Enter the Application (client) ID of your own Microsoft Entra app registration, and add the Redirect URI shown below to that app.</p>
+        <label data-i18n="setup.oauth.tenant">Account type / tenant</label>
+        <select id="oauth-tenant-mode" style="width:100%">
+          <option value="organizations" data-i18n="setup.oauth.tenant.work">Work or school account</option>
+          <option value="custom" data-i18n="setup.oauth.tenant.custom">Specific tenant ID…</option>
+        </select>
+        <input id="oauth-tenant-id" data-i18n-placeholder="setup.oauth.tenantId.placeholder" placeholder="tenant ID (GUID)" autocomplete="off" style="display:none">
+        <label data-i18n-html="setup.oauth.redirectLabel">Redirect URI <span style="color:var(--muted);font-weight:400">(register this exact value in your Entra app)</span></label>
+        <div style="display:flex;gap:6px">
+          <input id="oauth-redirect" readonly style="flex:1">
+          <button class="btn" id="oauth-copy" data-i18n-title="setup.oauth.copy.title" title="Copy to clipboard"><ui-icon name="copy"></ui-icon> <span data-i18n="common.copy">Copy</span></button>
+        </div>
+      </details>
+      <div id="oauth-signin-block">
+        <div style="display:flex;gap:8px;align-items:center;margin-top:10px">
+          <button class="btn save" id="oauth-signin" data-i18n="setup.oauth.signin">Sign in with Microsoft</button>
+          <span id="oauth-status" style="color:var(--muted);font-size:12px"></span>
+        </div>
+        <p class="hint" data-i18n="setup.oauth.dailyNote">Microsoft sign-in lasts about a day, then asks you to sign in again. For long sessions, use a token (PAT).</p>
+      </div>
       <p class="hint" data-i18n-html="setup.oauth.warning"><b><ui-icon name="alert-triangle"></ui-icon> Work/school (Microsoft Entra) accounts only.</b> Personal Microsoft accounts (outlook/hotmail/live), including a personal account that owns an Azure DevOps org, <b>cannot</b> use OAuth — Azure DevOps has no OAuth resource for them. Use the <b>Token</b> tab (PAT) instead; it works with any account.</p>
-      <label data-i18n-html="setup.oauth.redirectLabel">Redirect URI <span style="color:var(--muted);font-weight:400">(register this exact value in your Entra app)</span></label>
-      <div style="display:flex;gap:6px">
-        <input id="oauth-redirect" readonly style="flex:1">
-        <button class="btn" id="oauth-copy" data-i18n-title="setup.oauth.copy.title" title="Copy to clipboard"><ui-icon name="copy"></ui-icon> <span data-i18n="common.copy">Copy</span></button>
-      </div>
-      <div style="display:flex;gap:8px;align-items:center;margin-top:10px">
-        <button class="btn save" id="oauth-signin" data-i18n="setup.oauth.signin">Sign in with Microsoft</button>
-        <span id="oauth-status" style="color:var(--muted);font-size:12px"></span>
-      </div>
     </div>
 
     <div class="row">
@@ -823,7 +841,6 @@
 <script src="src/components/pro-catalog.js"></script>
 <script src="src/components/entitlement-manager.js"></script>
 <script src="src/components/pro-button-manager.js"></script>
-<script src="src/components/premium-paywall.js"></script>
 <script src="src/components/pro-features.js"></script>
 <script src="src/components/filter-builder-modal.js"></script>
 <script src="src/components/filter-manager.js"></script>
@@ -847,8 +864,6 @@
 <script src="src/app/cache-manager.js"></script>
 <script src="src/app/oauth-config.js"></script>
 <script src="src/core/api/ado-provider.js"></script>
-<script src="src/core/api/linear-provider.js"></script>
-<script src="src/core/api/github-provider.js"></script>
 <script src="src/app/backend.js"></script>
 <script src="src/app/undo.js"></script>
 <script src="src/app/sprint-utils.js"></script>

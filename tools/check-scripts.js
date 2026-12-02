@@ -28,11 +28,28 @@ const jsFiles = getJsFilesRecursively(path.join(root, "src"));
 const indexHtml = fs.readFileSync(path.join(root, "index.html"), "utf8");
 const backgroundJs = fs.readFileSync(path.join(root, "background.js"), "utf8");
 
+const unshipped = new Set(require("./unshipped-scripts.js"));
+
 let failed = false;
+
+for (const rel of unshipped) {
+  if (!fs.existsSync(path.join(root, rel))) {
+    console.error(`Script check FAILED: ${rel} is listed in tools/unshipped-scripts.js but does not exist`);
+    failed = true;
+  }
+}
 
 for (const filePath of jsFiles) {
   const relativePath = path.relative(root, filePath).replace(/\\/g, "/");
-  
+
+  if (unshipped.has(relativePath)) {
+    if (indexHtml.includes(relativePath) || backgroundJs.includes(relativePath)) {
+      console.error(`Script check FAILED: ${relativePath} is marked unshipped but is still loaded`);
+      failed = true;
+    }
+    continue;
+  }
+
   const inIndex = indexHtml.includes(relativePath);
   const inBackground = backgroundJs.includes(relativePath);
   

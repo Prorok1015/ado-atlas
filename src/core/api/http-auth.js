@@ -17,9 +17,73 @@ async function oauthTokenRequest(tenant, body) {
   const text = await resp.text();
   let data = {}; try { data = JSON.parse(text); } catch (_) { /* keep */ }
 
-  if (!resp.ok) throw new Error("OAuth: " + (data.error_description || data.error || text.slice(0, 300)));
+  if (!resp.ok) {
+    const e = new Error("OAuth: " + (data.error_description || data.error || text.slice(0, 300)));
+    e.oauth = { error: data.error || "", codes: data.error_codes || [], description: data.error_description || "", status: resp.status };
+    throw e;
+  }
   return data;
 }
+
+// Background has no window.i18n — fall back to the English template there.
+function authT(key, fallback, params) {
+  const i18n = typeof window !== "undefined" && window.i18n;
+  if (i18n && typeof i18n.t === "function") return i18n.t(key, fallback, params);
+  return AdoLib.formatMessage(fallback, params || {});
+}
+
+function oauthErrorInfo(err) {
+  const o = (err && err.oauth) || {};
+  const text = String(o.description || (err && err.message) || "");
+  let codes = Array.isArray(o.codes) ? o.codes.map(Number).filter(Number.isFinite) : [];
+  if (!codes.length) codes = Array.from(text.matchAll(/AADSTS(\d+)/g), m => Number(m[1]));
+  return { error: String(o.error || "").toLowerCase(), codes, text };
+}
+
+// A refresh failure only an interactive sign-in can fix. SPA refresh tokens hard-expire
+// after 24 h (AADSTS700084), so this is the normal daily path, not an edge case.
+const OAUTH_TERMINAL_ERRORS = new Set(["invalid_grant", "interaction_required", "login_required", "consent_required", "invalid_client", "unauthorized_client"]);
+const OAUTH_TERMINAL_AADSTS = new Set([700084, 700082, 50173, 70043, 70008, 54005, 50076, 50078, 50079, 50132, 50133, 50055, 50057, 50034, 65001, 700003]);
+function isTerminalRefreshError(err) {
+  const { error, codes } = oauthErrorInfo(err);
+  return OAUTH_TERMINAL_ERRORS.has(error) || codes.some(c => OAUTH_TERMINAL_AADSTS.has(c));
+}
+
+const OAUTH_SIGNIN_KINDS = [
+  ["admin", [65001, 90094, 90095, 50105, 53003]],
+  ["account", [50020, 500200]],
+  ["config", [50011, 500113, 700016, 7000218, 9002326, 50194, 650057]],
+  ["cancelled", [65004]],
+];
+// Classify a sign-in failure into the few cases a user can act on; null = show the raw reason.
+function oauthSignInErrorKind(err) {
+  const { error, codes, text } = oauthErrorInfo(err);
+  for (const [kind, list] of OAUTH_SIGNIN_KINDS) if (codes.some(c => list.includes(c))) return kind;
+  if (isOAuthExpiredError(err)) return "expired";
+  if (/did not approve|cancel/i.test(text) || (error === "access_denied" && !codes.length)) return "cancelled";
+  return null;
+}
+function oauthErrorMessage(err) {
+  const kind = oauthSignInErrorKind(err);
+  const { codes, text } = oauthErrorInfo(err);
+  const code = codes.length ? "AADSTS" + codes[0] : "";
+  switch (kind) {
+    case "admin": return authT("setup.oauth.err.admin", "Your organization requires an administrator to approve this app. Ask your IT admin, or use a Personal Access Token (Token tab) instead.");
+    case "account": return authT("setup.oauth.err.account", "This Microsoft account can't be used here. Sign in with your work or school account, or use a Personal Access Token.");
+    case "config": return authT("setup.oauth.err.config", "Microsoft sign-in isn't configured correctly for this extension ({code}). Use a Personal Access Token for now. Developer: check the app registration's redirect URI and platform.", { code });
+    case "cancelled": return authT("setup.oauth.err.cancelled", "Sign-in was cancelled.");
+    case "expired": return err.message;
+  }
+  const short = text.replace(/^OAuth:\s*|^Sign-in:\s*/, "").split(/\r?\n|\s+Trace ID:/)[0].slice(0, 200);
+  return authT("setup.oauth.signInFailed", "Sign-in failed: {error}", { error: short });
+}
+
+function oauthExpiredError() {
+  const e = new Error(authT("auth.oauthExpired", "Your Microsoft sign-in expired — sign in again."));
+  e.code = "oauth_expired";
+  return e;
+}
+function isOAuthExpiredError(err) { return !!err && err.code === "oauth_expired"; }
 async function storeTokens(tok) {
   const patch = { oauthAccess: tok.access_token || "", oauthExpiresAt: Date.now() + ((tok.expires_in || 3600) * 1000) };
   if (tok.refresh_token) patch.oauthRefresh = tok.refresh_token;   // refresh token rotates — keep the newest
@@ -43,7 +107,7 @@ function getDefaultAdoTenant() {
 async function oauthSignIn(clientId, tenant) {
   clientId = (clientId || "").trim() || getDefaultAdoClientId();
   tenant = (tenant || "").trim() || getDefaultAdoTenant();
-  if (!clientId || clientId === 'YOUR_ADO_CLIENT_ID') throw new Error("Application (client) ID is required (configure App.OAUTH_CONFIG.ado.clientId in src/app/oauth-config.js)");
+  if (!clientId || clientId === 'YOUR_ADO_CLIENT_ID') throw new Error("Application (client) ID is required.");
   const redirectUri = oauthRedirectUri();
   const verifier = randB64Url(32);
   const challenge = await pkceChallenge(verifier);
@@ -57,7 +121,11 @@ async function oauthSignIn(clientId, tenant) {
     });
   });
   const p = AdoLib.parseRedirectParams(redirect);
-  if (p.error) throw new Error("Sign-in: " + (p.error_description || p.error));
+  if (p.error) {
+    const e = new Error("Sign-in: " + (p.error_description || p.error));
+    e.oauth = { error: p.error, codes: [], description: p.error_description || "" };
+    throw e;
+  }
   if (!p.code || p.state !== state) throw new Error("Sign-in failed (state mismatch)");
   const tok = await oauthTokenRequest(tenant, AdoLib.oauthTokenBody({
     client_id: clientId, grant_type: "authorization_code", code: p.code,
@@ -78,10 +146,21 @@ function oauthRefresh() {
   inFlightRefreshPromise = (async () => {
     try {
       const { oauthClientId, oauthTenant, oauthRefresh } = await getConfig();
-      if (!oauthRefresh) throw new Error("Session expired — sign in again");
-      const tok = await oauthTokenRequest(oauthTenant, AdoLib.oauthTokenBody({
-        client_id: oauthClientId, grant_type: "refresh_token", refresh_token: oauthRefresh, scope: OAUTH_SCOPE,
-      }));
+      if (!oauthRefresh) throw oauthExpiredError();
+      let tok;
+      try {
+        tok = await oauthTokenRequest(oauthTenant, AdoLib.oauthTokenBody({
+          client_id: oauthClientId, grant_type: "refresh_token", refresh_token: oauthRefresh, scope: OAUTH_SCOPE,
+        }));
+      } catch (e) {
+        if (!isTerminalRefreshError(e)) throw e;
+        // Only drop the dead token: the page and the worker refresh independently, and the
+        // other one may have stored a fresh sign-in meanwhile.
+        if ((await getConfig()).oauthRefresh === oauthRefresh) {
+          await setConfig({ oauthAccess: "", oauthRefresh: "", oauthExpiresAt: 0 });
+        }
+        throw oauthExpiredError();
+      }
       await storeTokens(tok);
     } finally {
       inFlightRefreshPromise = null;
@@ -91,14 +170,23 @@ function oauthRefresh() {
 }
 
 // A valid access token, refreshed if it's missing or within 2 min of expiry.
+// An expired session never opens a sign-in window by itself: the page shows a prompt
+// (ado-oauth-expired) and the background worker just skips its poll.
 async function getAccessToken() {
-  let cfg = await getConfig();
-  if (!cfg.oauthAccess && !cfg.oauthRefresh) throw new Error("Not signed in");
-  if (!cfg.oauthAccess || !cfg.oauthExpiresAt || Date.now() > cfg.oauthExpiresAt - 120000) {
-    await oauthRefresh();
-    cfg = await getConfig();
+  try {
+    let cfg = await getConfig();
+    if (!cfg.oauthAccess && !cfg.oauthRefresh) throw oauthExpiredError();
+    if (!cfg.oauthAccess || !cfg.oauthExpiresAt || Date.now() > cfg.oauthExpiresAt - 120000) {
+      await oauthRefresh();
+      cfg = await getConfig();
+    }
+    return cfg.oauthAccess;
+  } catch (e) {
+    if (isOAuthExpiredError(e) && typeof window !== "undefined") {
+      try { window.dispatchEvent(new CustomEvent("ado-oauth-expired")); } catch (_) { /* no window */ }
+    }
+    throw e;
   }
-  return cfg.oauthAccess;
 }
 
 async function signOut() {
@@ -140,9 +228,15 @@ function isBinaryBody(b) {
   return b instanceof ArrayBuffer || b instanceof Blob || (typeof b === "object" && b && ArrayBuffer.isView(b));
 }
 
-function isRetryableRequest(method, body) {
+// These POSTs only read (query bodies too big for a URL), so replaying them is safe.
+const READ_ONLY_POST = /\/_apis\/(wit\/wiql|wit\/workitemsbatch|IdentityPicker\/Identities)\b/i;
+
+function isRetryableRequest(method, body, url) {
   const m = (method || "").toUpperCase();
   if (m === "GET" || m === "PUT" || m === "DELETE" || m === "HEAD") {
+    return true;
+  }
+  if (m === "POST" && url && READ_ONLY_POST.test(url)) {
     return true;
   }
   if (m === "PATCH") {
@@ -177,7 +271,7 @@ async function req(method, url, body, ctype, options) {
       resp = await fetch(url, { method, headers, body: payload, signal: options && options.signal });
     } catch (err) {
       if (err.name === 'AbortError') throw err; // Don't retry user aborts
-      if (attempt < MAX_RETRIES && isRetryableRequest(method, body)) {
+      if (attempt < MAX_RETRIES && isRetryableRequest(method, body, url)) {
         await sleep(Math.min(500 * Math.pow(2, attempt), 8000) + Math.floor(Math.random() * 250));
         continue;
       }
@@ -199,7 +293,7 @@ async function req(method, url, body, ctype, options) {
     }
     // Retry throttling (429) and transient server errors (5xx) with backoff.
     const retryable = resp.status === 429 || (resp.status >= 500 && resp.status < 600);
-    if (retryable && attempt < MAX_RETRIES && isRetryableRequest(method, body)) {
+    if (retryable && attempt < MAX_RETRIES && isRetryableRequest(method, body, url)) {
       await sleep(retryDelay(resp, attempt));
       continue;
     }
@@ -267,6 +361,8 @@ function mapWorkItem(rawItem, descField) {
       mapped.estimate = v;
     } else if (key === 'target') {
       mapped.target = f[targetField] || v || f[FIELD_REGISTRY.due.ref] || "";
+    } else if (key === 'steps') {
+      mapped.steps = v || "";                          // XML, parsed by AdoLib.parseTestSteps — markdown would flatten it
     } else if (key === 'desc' || key === 'ac' || val.type === 'html' || val.type === 'plaintext') {
       mapped[key] = htmlToMarkdown(v || "");
     } else {

@@ -139,6 +139,12 @@ test("isRetryableRequest: retry is allowed for GET, PUT, DELETE, and HEAD", () =
 
 test("isRetryableRequest: retry is NOT allowed for POST", () => {
   assert.strictEqual(global.isRetryableRequest("POST"), false);
+  assert.strictEqual(global.isRetryableRequest("POST", { text: "hi" }, "https://dev.azure.com/o/p/_apis/wit/workItems/5/comments?api-version=7.1-preview.3"), false);
+});
+
+test("isRetryableRequest: read-only POST queries are retried", () => {
+  assert.strictEqual(global.isRetryableRequest("POST", { query: "select" }, "https://dev.azure.com/o/p/_apis/wit/wiql?api-version=7.1"), true);
+  assert.strictEqual(global.isRetryableRequest("POST", { ids: [1] }, "https://dev.azure.com/o/p/_apis/wit/workitemsbatch?api-version=7.1"), true);
 });
 
 test("isRetryableRequest: PATCH with test /rev is retryable", () => {
@@ -269,6 +275,156 @@ test("export: exports only selected items if bulk selection is not empty", () =>
   assert.ok(lastStatus.includes("exported 1"));
 });
 
+
+function loadItemsWithStubbedReq(startRev) {
+  global.API_VERSION = global.API_VERSION || "api-version=7.1";
+  global.resolveField = global.resolveField || ((k) => (global.FIELD_REGISTRY[k] || {}).ref || k);
+  if (typeof global.updateItem !== "function") {
+    vm.runInThisContext(fs.readFileSync(path.resolve(__dirname, "../src/core/api/items.js"), "utf8"));
+  }
+  const sent = [];
+  let serverRev = startRev;
+  global.projUrl = async () => "https://dev.azure.com/o/p";
+  global.req = async (method, url, body) => {
+    if (method !== "PATCH") throw new Error("unexpected " + method + " " + url);
+    const t = body.find(op => op.op === "test" && op.path === "/rev");
+    sent.push(t ? t.value : undefined);
+    if (t && t.value !== serverRev) throw new Error("409 rev mismatch");
+    await new Promise(r => setTimeout(r, 5));
+    serverRev++;
+    return { id: 5, rev: serverRev };
+  };
+  global.App = { state: { store: { nodes: { "ado:5": { id: "ado:5", type: "Task", rev: startRev } } } } };
+  return sent;
+}
+
+test("updateItem: second write to the same item sends the rev returned by the first", async () => {
+  const sent = loadItemsWithStubbedReq(3);
+  const r1 = await global.updateItem(5, { state: "Active" });
+  const r2 = await global.updateItem(5, { state: "Closed" });
+  assert.deepStrictEqual(sent, [3, 4]);
+  assert.strictEqual(r1.rev, 4);
+  assert.strictEqual(r2.rev, 5);
+  assert.strictEqual(global.App.state.store.nodes["ado:5"].rev, 5);
+});
+
+test("updateItem: overlapping writes to the same item are serialized", async () => {
+  const sent = loadItemsWithStubbedReq(7);
+  await Promise.all([global.updateItem(5, { state: "Active" }), global.updateItem(5, { title: "x" })]);
+  assert.deepStrictEqual(sent, [7, 8]);
+  assert.strictEqual(global.App.state.store.nodes["ado:5"].rev, 9);
+});
+
+function stubCommentServer(startRev) {
+  loadItemsWithStubbedReq(startRev);
+  const server = { rev: startRev };
+  const patch = global.req;
+  global.getConfig = async () => ({ org: "o", project: "p" });
+  global.AdoLib = Object.assign({}, global.AdoLib, { mdToHtml: (t) => t });
+  global.req = async (method, url, body) => {
+    if (method === "POST" && url.includes("/comments")) { server.rev++; return {}; }
+    if (method === "GET" && url.includes("System.Rev")) return { id: 5, rev: server.rev };
+    const t = body.find(op => op.op === "test" && op.path === "/rev");
+    if (t && t.value !== server.rev) throw new Error("HTTP 412: VS403351");
+    server.rev++;
+    return { id: 5, rev: server.rev };
+  };
+  return { server, restore: () => { global.req = patch; } };
+}
+
+test("comment: the rev bump it causes is adopted, so the next save doesn't conflict", async () => {
+  stubCommentServer(3);
+  await global.comment(5, "hello");
+  assert.strictEqual(global.App.state.store.nodes["ado:5"].rev, 4);
+  const r = await global.updateItem(5, { state: "Active" });
+  assert.strictEqual(r.rev, 5);
+});
+
+test("comment: an edit by someone else in between still surfaces as a conflict", async () => {
+  const { server } = stubCommentServer(3);
+  const realReq = global.req;
+  global.req = async (method, url, body) => {
+    const r = await realReq(method, url, body);
+    if (method === "POST") server.rev++;
+    return r;
+  };
+  await global.comment(5, "hello");
+  assert.strictEqual(global.App.state.store.nodes["ado:5"].rev, 3);
+  await assert.rejects(global.updateItem(5, { state: "Active" }), /412/);
+});
+
+function aadErr(error, codes, description) {
+  const e = new Error("OAuth: " + (description || error));
+  e.oauth = { error, codes, description: description || "" };
+  return e;
+}
+
+test("isTerminalRefreshError: expired/revoked refresh tokens are terminal", () => {
+  assert.strictEqual(global.isTerminalRefreshError(aadErr("invalid_grant", [700084], "AADSTS700084: The refresh token was issued to a single page app (SPA)")), true);
+  assert.strictEqual(global.isTerminalRefreshError(aadErr("invalid_grant", [50173])), true);
+  assert.strictEqual(global.isTerminalRefreshError(aadErr("invalid_grant", [700082])), true);
+  assert.strictEqual(global.isTerminalRefreshError(aadErr("interaction_required", [50076])), true);
+  assert.strictEqual(global.isTerminalRefreshError(new Error("OAuth: AADSTS700084: expired")), true, "code parsed from the message");
+});
+
+test("isTerminalRefreshError: transient failures are not terminal", () => {
+  assert.strictEqual(global.isTerminalRefreshError(new TypeError("Failed to fetch")), false);
+  assert.strictEqual(global.isTerminalRefreshError(aadErr("temporarily_unavailable", [])), false);
+  assert.strictEqual(global.isTerminalRefreshError(aadErr("server_error", [500011])), false);
+  assert.strictEqual(global.isTerminalRefreshError(null), false);
+});
+
+test("oauthSignInErrorKind: maps common AADSTS codes", () => {
+  assert.strictEqual(global.oauthSignInErrorKind(aadErr("access_denied", [90094])), "admin");
+  assert.strictEqual(global.oauthSignInErrorKind(new Error("Sign-in: AADSTS65001: The user or administrator has not consented")), "admin");
+  assert.strictEqual(global.oauthSignInErrorKind(aadErr("invalid_request", [50011])), "config");
+  assert.strictEqual(global.oauthSignInErrorKind(aadErr("invalid_request", [9002326])), "config");
+  assert.strictEqual(global.oauthSignInErrorKind(aadErr("invalid_request", [50020])), "account");
+  assert.strictEqual(global.oauthSignInErrorKind(new Error("The user did not approve access.")), "cancelled");
+  assert.strictEqual(global.oauthSignInErrorKind(aadErr("access_denied", [65004])), "cancelled");
+  assert.strictEqual(global.oauthSignInErrorKind(aadErr("invalid_request", [12345])), null);
+});
+
+test("oauthErrorMessage: friendly text, raw detail trimmed", () => {
+  assert.match(global.oauthErrorMessage(aadErr("access_denied", [90094])), /administrator/);
+  assert.match(global.oauthErrorMessage(aadErr("invalid_request", [50011])), /AADSTS50011/);
+  const generic = global.oauthErrorMessage(new Error("OAuth: AADSTS12345: Something odd.\r\nTrace ID: abc\r\nCorrelation ID: def"));
+  assert.strictEqual(generic, "Sign-in failed: AADSTS12345: Something odd.");
+});
+
+test("oauthRefresh: terminal failure clears tokens and throws an expired error", async () => {
+  let store = { oauthClientId: "cid", oauthTenant: "organizations", oauthRefresh: "dead", oauthAccess: "old" };
+  global.getConfig = async () => ({ ...store });
+  global.setConfig = async (p) => { store = { ...store, ...p }; };
+  global.oauthTokenRequest = async () => { throw aadErr("invalid_grant", [700084]); };
+  await assert.rejects(global.oauthRefresh(), (e) => global.isOAuthExpiredError(e));
+  assert.strictEqual(store.oauthRefresh, "");
+  assert.strictEqual(store.oauthAccess, "");
+});
+
+test("oauthRefresh: keeps a token another context stored meanwhile", async () => {
+  let store = { oauthClientId: "cid", oauthRefresh: "dead" };
+  global.getConfig = async () => ({ ...store });
+  global.setConfig = async (p) => { store = { ...store, ...p }; };
+  global.oauthTokenRequest = async () => { store.oauthRefresh = "fresh"; throw aadErr("invalid_grant", [700084]); };
+  await assert.rejects(global.oauthRefresh(), (e) => global.isOAuthExpiredError(e));
+  assert.strictEqual(store.oauthRefresh, "fresh");
+});
+
+test("oauthRefresh: transient failure keeps tokens and rethrows as-is", async () => {
+  let store = { oauthClientId: "cid", oauthRefresh: "ok" };
+  global.getConfig = async () => ({ ...store });
+  global.setConfig = async (p) => { store = { ...store, ...p }; };
+  global.oauthTokenRequest = async () => { throw new TypeError("Failed to fetch"); };
+  await assert.rejects(global.oauthRefresh(), (e) => !global.isOAuthExpiredError(e));
+  assert.strictEqual(store.oauthRefresh, "ok");
+});
+
+test("getAccessToken: no tokens → expired error (no interactive flow)", async () => {
+  global.getConfig = async () => ({ authMode: "oauth", oauthAccess: "", oauthRefresh: "" });
+  global.chrome.identity.launchWebAuthFlow = () => { throw new Error("must not open a window"); };
+  await assert.rejects(global.getAccessToken(), (e) => global.isOAuthExpiredError(e));
+});
 
 (async () => {
   for (const { name, fn } of queued) {

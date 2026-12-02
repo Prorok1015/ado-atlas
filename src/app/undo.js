@@ -17,6 +17,14 @@ function pushAction(label,undo,redo){
   redoStack.length=0;updateUndoButtons();
 }
 async function afterUndo(id){await refresh();if(id!=null&&App.state.cur===id)openItem(id);}
+// Bulk undo/redo: replay every item, then throw if any failed so runStep reports it
+// and keeps the entry on its stack for a retry.
+async function replayEach(list,fn){
+  const res=await api.pool(list.map(x=>async()=>{try{await fn(x);return true;}catch(e){return false;}}),6);
+  await afterUndo(null);
+  const fail=res.filter(ok=>!ok).length;
+  if(fail)throw new Error(`${fail} of ${res.length} item(s) failed`);
+}
 async function runStep(from,to,verb){
   if(undoBusy)return;
   const e=from.pop();

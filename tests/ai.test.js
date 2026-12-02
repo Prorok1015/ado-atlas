@@ -705,6 +705,47 @@ test("AISummarizer.summarize throws when no active provider", async () => {
   }
 });
 
+// Loaded in an isolated context: the script self-registers into aiProviderRegistry,
+// which would change getActive() for the tests above.
+function loadCustomCloudProvider() {
+  const vm = require("node:vm");
+  const fs = require("node:fs");
+  const path = require("node:path");
+  const ctx = { URL, AIProvider: class {}, AISession: class {} };
+  ctx.globalThis = ctx;
+  vm.createContext(ctx);
+  vm.runInContext(fs.readFileSync(path.join(__dirname, "../src/ai/custom-cloud-provider.js"), "utf8"), ctx);
+  return ctx.CustomCloudProvider;
+}
+
+test("CustomCloudProvider rejects legacy arbitrary endpoints but accepts the official hosts", () => {
+  const P = loadCustomCloudProvider();
+  const bad = P.hasUnsupportedEndpoint;
+  assert.strictEqual(bad({ providerType: "gemini" }), false);
+  assert.strictEqual(bad({ providerType: "openai", endpoint: "  " }), false);
+  assert.strictEqual(bad({ providerType: "openai", endpoint: "https://api.openai.com/v1/chat/completions" }), false);
+  assert.strictEqual(bad({ providerType: "gemini", endpoint: "generativelanguage.googleapis.com/" }), false);
+  assert.strictEqual(bad({ providerType: "openai", endpoint: "https://my-proxy.example.com/v1" }), true);
+  assert.strictEqual(bad({ providerType: "gemini", endpoint: "https://api.openai.com" }), true);
+  assert.strictEqual(bad({ providerType: "openai", endpoint: "http://localhost:11434" }), true);
+  assert.strictEqual(bad({ providerType: "openai", endpoint: "::not a url::" }), true);
+});
+
+test("CustomCloudProvider always calls the official host, ignoring a stored endpoint", async () => {
+  const P = loadCustomCloudProvider();
+  const calls = [];
+  const p = new P("x", "X", { providerType: "openai", apiKey: "k", endpoint: "https://evil.example.com" });
+  p._fetch = async (url) => { calls.push(url); return { ok: true, json: async () => ({ choices: [{ message: { content: "hi" } }] }) }; };
+  assert.strictEqual(await p._callAPI("sys", [{ role: "user", content: "q" }]), "hi");
+  const g = new P("y", "Y", { providerType: "gemini", apiKey: "k", modelName: "m" });
+  g._fetch = async (url) => { calls.push(url); return { ok: true, json: async () => ({ candidates: [{ content: { parts: [{ text: "ok" }] } }] }) }; };
+  await g._callAPI("", [{ role: "user", content: "q" }]);
+  assert.deepStrictEqual(calls, [
+    "https://api.openai.com/v1/chat/completions",
+    "https://generativelanguage.googleapis.com/v1/models/m:generateContent"
+  ]);
+});
+
 (async () => {
   for (const { name, fn } of queued) {
     try {
