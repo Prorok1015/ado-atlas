@@ -730,7 +730,7 @@
   "settings.autoRefresh.off": "выкл",
   "settings.autoRefresh.title": "интервал автообновления",
   "settings.connection": "Подключение к трекеру и авторизация…",
-  "settings.connection.title": "Настройка подключения и авторизации для Azure DevOps или Linear",
+  "settings.connection.title": "Настройка подключения и авторизации для Azure DevOps",
   "settings.customizeEmojis.title": "Настроить эмодзи или изображения реакций",
   "settings.customizeLayout": "Настроить макет…",
   "settings.customizeLayout.title": "переупорядочить / показать-скрыть кнопки панели и поля рабочего элемента",

@@ -34,9 +34,14 @@
   function updateTenantField(){
     $('oauth-tenant-id').style.display=$('oauth-tenant-mode').value==='custom'?'block':'none';
   }
+  function hasDefaultAdoClientId(){ return !!(App.hasOAuthClientId && App.hasOAuthClientId('ado')); }
+  // Shown when a client ID ships with the build, or for users who already set up their own Entra app.
+  function showOauthOption(visible){
+    const bar=$('auth-mode');if(bar)bar.style.display=visible?'':'none';
+  }
   async function doOauthSignIn(){
     const cid=$('oauth-client').value.trim(),tenant=oauthTenantValue();
-    if(!cid){$('oauth-status').textContent=window.i18n.t('setup.oauth.enterClient', 'Enter the Application (client) ID first.');return;}
+    if(!cid&&!hasDefaultAdoClientId()){$('oauth-status').textContent=window.i18n.t('setup.oauth.enterClient', 'Enter the Application (client) ID first.');return;}
     const btn=$('oauth-signin');btn.disabled=true;btn.textContent=window.i18n.t('setup.oauth.signingIn', 'Signing in…');$('setup-err').textContent='';$('oauth-status').textContent='';
     try{
       const name=await api.oauthSignIn(cid,tenant);
@@ -51,8 +56,10 @@
   let linearAuthMode = 'api_key';
   let githubAuthMode = 'token';
 
+  function providerAvailable(id){ return !!(App.backend && App.backend.get(id)); }
+
   function setProviderPane(provider){
-    setupProviderMode = (provider === 'linear' || provider === 'github') ? provider : 'ado';
+    setupProviderMode = ((provider === 'linear' || provider === 'github') && providerAvailable(provider)) ? provider : 'ado';
     const ado = $('setup-pane-ado'); if (ado) ado.style.display = setupProviderMode === 'ado' ? 'block' : 'none';
     const lin = $('setup-pane-linear'); if (lin) lin.style.display = setupProviderMode === 'linear' ? 'block' : 'none';
     const gh = $('setup-pane-github'); if (gh) gh.style.display = setupProviderMode === 'github' ? 'block' : 'none';
@@ -135,9 +142,14 @@
     setProviderPane(initialProvider);
     const bar = $('setup-provider-mode');
     if (bar) {
+      let shown = 0;
       bar.querySelectorAll('button').forEach(b => {
+        const ok = providerAvailable(b.dataset.provider);
+        b.style.display = ok ? '' : 'none';
+        if (ok) shown++;
         b.onclick = () => setProviderPane(b.dataset.provider);
       });
+      bar.style.display = shown > 1 ? 'flex' : 'none';
     }
 
     const lbar = $('linear-auth-mode');
@@ -207,6 +219,7 @@
       });
     }
     $('setup-load-hint').innerHTML=window.i18n.t('setup.hintHtml', 'Paste a PAT, then fill in your Organization and Project (both are in your dev.azure.com/&lt;org&gt;/&lt;project&gt; URL). The project list fills in automatically once the org is set.');
+    showOauthOption(hasDefaultAdoClientId());
     try{$('oauth-redirect').value=api.oauthRedirectUri();}catch(e){$('oauth-redirect').value=window.i18n.t('setup.oauth.availableOnceLoaded', '(available once the extension is loaded)');}
     const cfg=api.getConfig();   // promise — fill async
     cfg.then(c=>{
@@ -220,6 +233,7 @@
       if(t==='organizations'){$('oauth-tenant-mode').value='organizations';$('oauth-tenant-id').value='';}
       else{$('oauth-tenant-mode').value='custom';$('oauth-tenant-id').value=t;}
       updateTenantField();
+      showOauthOption(hasDefaultAdoClientId()||c.authMode==='oauth'||!!c.oauthClientId);
       setAuthPane(c.authMode==='oauth'?'oauth':'pat');
       $('oauth-status').innerHTML=(c.authMode==='oauth'&&c.oauthAccess)?(currentUser?('<ui-icon name="check"></ui-icon> '+window.i18n.t('setup.oauth.signedInAs', 'Signed in as {name}', {name: htmlEsc(currentUser)})):'<ui-icon name="check"></ui-icon> '+window.i18n.t('setup.oauth.signedIn', 'Signed in')):'';
       const signedIn=(c.authMode==='oauth')?!!c.oauthAccess:!!c.pat;

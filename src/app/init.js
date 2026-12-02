@@ -1,7 +1,7 @@
 // Main initialisation: initialBoot(postSetup) runs after the PAT/OAuth is verified
 // (legend, filters, first refresh, all toolbar/keyboard/settings/side-panel wiring),
 // plus its helpers setupSettingsTooltips/loadIdentity/loadFilterData/
-// wirePremiumPlaceholders. Relocated from app.js (bare, no IIFE) as Task D1.
+// wireRoadmapButton. Relocated from app.js (bare, no IIFE) as Task D1.
 // initialBoot is called bare from boot.js (DOMContentLoaded) and setup.js (post-setup),
 // so it stays bare — pure relocation, zero call-site churn / no logic change. Relies
 // on bare globals + App.* resolved at call time (api, $, App.*, openItem, refresh,
@@ -313,10 +313,6 @@ async function loadFilterData(){
   ]);
 }
 
-// Delegated handler for any Pro feature entry point. Mark a clickable element
-// with `data-pro-feature="<key>"` (key must exist in PremiumPaywall.FEATURES) and
-// a click opens the paywall for Free users, or shows a "coming soon" placeholder
-// for Pro users until the real feature ships (Stage 3+).
 // Runs every registered entitlement guard at the two moments a subscription can change
 // under the user's feet: boot (it may have expired between sessions) and any entitlement
 // change (the background alarm revalidating, an activation, a deactivation).
@@ -342,41 +338,15 @@ function wireEntitlementGuards(){
   if(EM.onChange)EM.onChange(run);         // expires while the tab is open?
 }
 
-function wirePremiumPlaceholders(){
-  document.addEventListener('click',(e)=>{
-    const el=e.target.closest('[data-pro-feature]');
-    if(!el)return;
-    // This listener is the "coming soon" placeholder for premium features that DON'T EXIST
-    // yet (pro-features.js CATALOG: status 'stub' / 'planned') — clicking them can only
-    // pitch the paywall, since there is nothing to open.
-    //
-    // An element marked `data-pro-ready` is a feature that IS implemented and calls
-    // EntitlementManager.gate(feature) itself at its own entry point. It must not be
-    // hijacked here, or a paying Pro user would get a paywall on top of a working feature.
-    // (data-pro-feature is still set on it so ProButtonManager styles/badges it.)
-    if(el.hasAttribute('data-pro-ready'))return;
-    e.preventDefault();
-    const feature=el.dataset.proFeature;
-    if(window.PremiumPaywall) window.PremiumPaywall.open(feature);
-  });
-  // "Explore ADO Atlas Pro" — opens the full premium feature catalog.
-  const explore=$('pro_explore_btn');
-  if(explore)explore.addEventListener('click',()=>{ if(typeof closeMore === 'function') closeMore(); if(window.ProFeaturesPanel)window.ProFeaturesPanel.open(); });
-  
-  // Initialize the auto-styling for all [data-pro-feature] buttons
-  if(window.ProButtonManager) window.ProButtonManager.init();
+function wireRoadmapButton(){
+  const btn=$('roadmap_btn');
+  if(btn)btn.addEventListener('click',()=>{ if(typeof closeMore === 'function') closeMore(); if(window.RoadmapPanel)window.RoadmapPanel.open(); });
 }
 
 // ---- wiring helpers (extracted verbatim from initialBoot; order preserved) ----
 function wireControls(){
   // switching view is render-only (no API): graph draws from the App.state.store, tree DOM persists
   $('mode').querySelectorAll('button').forEach(b=>b.onclick=()=>{
-    if(b.dataset.proFeature) {
-      if (window.EntitlementManager && window.EntitlementManager.gate(b.dataset.proFeature)) {
-        App.settings.switchMode(b.dataset.m);
-      }
-      return;
-    }
     App.settings.switchMode(b.dataset.m);
   });
   $('emode').querySelectorAll('button').forEach(b=>b.onclick=()=>{App.state.edgeMode=b.dataset.e;$('emode').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));App.graph.depHandleHide();App.graph.renderGraph();});

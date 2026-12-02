@@ -87,15 +87,6 @@
                 </div>
               </div>
 
-              <div class="ai-research-mode-container" style="display: flex; align-items: center; gap: 8px; margin-top: 12px;">
-                <label class="ai-switch">
-                  <input type="checkbox" id="ai-search-deep-research-toggle">
-                  <span class="ai-slider"></span>
-                </label>
-                <span style="font-size: 0.85rem; font-weight: 500;" data-i18n="ai.deepResearchMode">Deep Research Mode</span>
-                <span class="pro-badge-auto pro-badge-tier-pro" style="position: static; margin-left: 4px; display: inline-flex; align-items: center;"><ui-icon name="gem"></ui-icon>PRO</span>
-              </div>
-
               <div class="ai-progress-container" id="ai-search-progress" style="display: none;">
                 <div class="ai-progress-header">
                   <span class="ai-progress-status" id="ai-search-status-text" data-i18n="ai.processing">Processing...</span>
@@ -193,15 +184,6 @@
     // Bind event handlers
     textInput.addEventListener('input', handleTextInput);
     textInput.addEventListener('keydown', handleKeyDown);
-    if (deepResearchToggle) {
-      deepResearchToggle.addEventListener('change', () => {
-        if (deepResearchToggle.checked) {
-          if (window.EntitlementManager && !window.EntitlementManager.gate('deep_research')) {
-            deepResearchToggle.checked = false;
-          }
-        }
-      });
-    }
     
     submitBtn.addEventListener('click', () => {
       applyDirectly = false;
@@ -1097,16 +1079,11 @@
       document.body.appendChild(globalTooltip);
     }
 
-    function createTab(id, active, iconName, iconColor, tooltipHtml, onClick, proFeature = null) {
+    function createTab(id, active, iconName, iconColor, tooltipHtml, onClick) {
       const tab = document.createElement('div');
       tab.className = `ai-modal-tab ${active ? 'active' : ''}`;
       tab.id = id;
       tab.innerHTML = `<span style="display:flex; align-items:center; color:${iconColor};"><ui-icon name="${iconName}"></ui-icon></span>`;
-      if (proFeature) {
-        tab.style.position = 'relative';
-        tab.setAttribute('data-pro-feature', proFeature);
-        if (window.ProButtonManager) window.ProButtonManager.apply(tab);
-      }
       tab.onmouseenter = () => {
         if (window.LayerManager) {
           globalTooltip.innerHTML = tooltipHtml;
@@ -1161,19 +1138,8 @@
       container.appendChild(createTab('ai-provider-tab-nano', selectedProvider === 'chrome-prompt-api', 'sparkles', '#60a5fa', nanoTooltip, () => selectProvider('chrome-prompt-api')));
     }
 
-    // 1b. ADO Atlas Cloud AI (Pro) placeholder tab — not yet live; opens the paywall.
-    {
-      const proTooltip = `
-        <div style="font-weight: 600; font-size: 0.85rem; margin-bottom: 2px;">${L('ai.tab.pro.title', 'ADO Atlas Cloud AI')}</div>
-        <div style="font-size: 0.72rem; color: var(--muted, #888); margin-bottom: 4px;">${L('ai.tab.pro.subtitle', 'Cloud GPT / Claude via our proxy — no API key needed')}</div>
-        <div style="font-size: 0.72rem; font-weight: 700; color: #f2a900;">${L('ai.pro', 'PRO')}</div>
-      `;
-      container.appendChild(createTab('ai-provider-tab-pro', false, 'cloud', '#f2a900', proTooltip, () => { if (window.PremiumPaywall) window.PremiumPaywall.open('cloud_ai'); }, 'cloud_ai'));
-    }
-
     // 2. Render Custom Cloud Connections (BYOK only). The hosted 'ado-atlas-cloud'
-    // (Pro) provider holds no local config/key, so it is not a BYOK card — it gets
-    // its own dedicated card in Stage 2 and is excluded here.
+    // provider holds no local config/key, so it is never a BYOK card.
     const customProviders = allProviders.filter(p => p.id !== 'chrome-prompt-api' && p.id !== 'custom-cloud' && p.id !== 'ado-atlas-cloud');
     for (const provider of customProviders) {
       const isGemini = provider.config.providerType === 'gemini';

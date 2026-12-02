@@ -730,7 +730,7 @@
   "settings.autoRefresh.off": "aus",
   "settings.autoRefresh.title": "Intervall für Auto-Aktualisierung",
   "settings.connection": "Tracker-Verbindung & Authentifizierung…",
-  "settings.connection.title": "Verbindung & Authentifizierung für Azure DevOps oder Linear konfigurieren",
+  "settings.connection.title": "Verbindung & Authentifizierung für Azure DevOps konfigurieren",
   "settings.customizeEmojis.title": "Reaktions-Emojis oder -Bilder anpassen",
   "settings.customizeLayout": "Layout anpassen…",
   "settings.customizeLayout.title": "Symbolleistenschaltflächen und Felder des Arbeitselement-Panels neu anordnen / ein-/ausblenden",

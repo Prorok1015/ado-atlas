@@ -25,4 +25,11 @@
       tenant: 'common',
     },
   };
+
+  // UI that depends on a shipped client ID stays hidden until a real one replaces the placeholder.
+  App.hasOAuthClientId = function (provider) {
+    const cfg = App.OAUTH_CONFIG[provider];
+    const id = cfg && cfg.clientId;
+    return !!id && !/^YOUR_/.test(id);
+  };
 })(typeof window !== 'undefined' ? window : global);

@@ -11,6 +11,7 @@ const out = path.join(dist, "ado-atlas-extension.zip");
 
 const files = ["manifest.json", "background.js", "index.html", "README.md", "LICENSE", "THIRD-PARTY-NOTICES.md"];
 const dirs = ["vendor", "icons", "_locales", "src"];
+const unshipped = new Set(require("./unshipped-scripts.js"));
 
 class ZipArchive {
   constructor() {
@@ -147,6 +148,8 @@ function addDirectoryRecursively(d) {
     const stat = fs.statSync(filePath);
     if (stat && stat.isDirectory()) {
       addDirectoryRecursively(relPath);
+    } else if (unshipped.has(relPath)) {
+      return;
     } else {
       let content = fs.readFileSync(filePath);
       if (file.endsWith(".js") || file.endsWith(".html") || file.endsWith(".json")) {

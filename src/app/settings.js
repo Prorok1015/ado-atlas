@@ -11,9 +11,8 @@
 
   // ---- Themes ---------------------------------------------------------------
   // SINGLE SOURCE OF TRUTH for what a theme is. The palettes themselves live in
-  // premium.css (body.theme-<id>); `feature` ties a theme to its ProButtonManager
-  // TIERS entry, which decides free / preview / pro — never hardcode a tier here
-  // or in the markup (AGENTS.md §16).
+  // premium.css (body.theme-<id>); `feature` ties a theme to its ProCatalog entry
+  // (dormant while billing is paused — every theme is free).
   //
   // A light-BASED theme also gets `body.light`, so all existing light overrides
   // in the component stylesheets keep working untouched.
@@ -91,9 +90,9 @@
   function isThemeAllowed(id){
     const t=THEMES[id];if(!t)return false;
     if(!t.feature)return true;                                             // free theme
-    const EM=window.EntitlementManager,PBM=window.ProButtonManager;
-    if(PBM&&PBM.isPreview(t.feature))return true;                          // Free Preview tier
-    return !!(EM&&EM.isPro());
+    // Fail open: a missing manager must never revert a theme the user picked.
+    const EM=window.EntitlementManager;
+    return !EM||!EM.isEntitled||EM.isEntitled(t.feature);
   }
 
   // A subscription can lapse while a premium theme is applied. Nothing else re-checks:
@@ -218,26 +217,19 @@
     const selected=auto?'auto':resolveTheme(App.prefs.get('theme')||'dark');
     const L=(k,f)=>(window.i18n&&window.i18n.t)?(window.i18n.t(k,{},f)||f):f;
 
-    // `data-pro-feature` lets ProButtonManager own the badge + shimmer (and randomise the
-    // shimmer phase, so the cards don't pulse in lockstep). `data-pro-ready` tells the global
-    // placeholder listener to keep its hands off: this feature EXISTS and gates itself via
-    // pickTheme() -> gate(). Without it the paywall would open on top of a working theme.
-    const shell=(id,on,swatch,name,sub,feature)=>
+    const shell=(id,on,swatch,name,sub)=>
         '<button type="button" class="theme-card" role="radio" aria-checked="'+on+'" data-theme="'+id+'"'
-      +   (feature?' data-pro-feature="'+feature+'" data-pro-ready':'')
       +   ' title="'+htmlEsc(name)+'">'
       +   swatch
       +   '<span class="theme-name">'+htmlEsc(name)+'<ui-icon class="tick" name="check"></ui-icon></span>'
       +   (sub?'<span class="theme-sub">'+htmlEsc(sub)+'</span>':'')
       + '</button>';
 
-    // The tier is already stated by the badge ProButtonManager injects (PRO / PREVIEW) —
-    // no sub-label needed, it just crowds the card.
-    const card=id=>shell(id, selected===id, swatchHtml(id), themeName(id), '', THEMES[id].feature);
+    const card=id=>shell(id, selected===id, swatchHtml(id), themeName(id), '');
 
     const autoCard=()=>shell('auto', selected==='auto', autoSwatchHtml(),
       L('theme.followSystem','Follow system'),
-      auto ? L('theme.nowUsing','Now: {name}').replace('{name}', themeName(resolveTheme('auto'))) : '', null);
+      auto ? L('theme.nowUsing','Now: {name}').replace('{name}', themeName(resolveTheme('auto'))) : '');
 
     const opts=(sel,base)=>THEME_ORDER.filter(i=>THEMES[i].base===base)
       .map(i=>'<option value="'+i+'"'+(sel===i?' selected':'')+'>'+htmlEsc(themeName(i))+'</option>').join('');
@@ -248,8 +240,8 @@
       +   THEME_ORDER.filter(i=>!THEMES[i].feature).map(card).join('')
       +   autoCard()
       + '</div>'
-      + '<div class="theme-group-label">'+htmlEsc(L('theme.group.pro','Pro'))+'</div>'
-      + '<div class="theme-cards" role="radiogroup" aria-label="'+htmlEsc(L('theme.group.pro','Pro'))+'">'
+      + '<div class="theme-group-label">'+htmlEsc(L('theme.group.more','More themes'))+'</div>'
+      + '<div class="theme-cards" role="radiogroup" aria-label="'+htmlEsc(L('theme.group.more','More themes'))+'">'
       +   THEME_ORDER.filter(i=>THEMES[i].feature).map(card).join('')
       + '</div>'
       // the pairing selects belong to the Auto card, so they only exist while it is chosen
@@ -262,14 +254,11 @@
 
     host.querySelectorAll('.theme-card').forEach(b=>{
       b.onclick=()=>{ const id=b.dataset.theme; if(id==='auto')setAutoTheme(true); else pickTheme(id); };
-      // badge + tier colour + shimmer, from the single source of truth (TIERS)
-      if(window.ProButtonManager&&b.dataset.proFeature)window.ProButtonManager.apply(b);
     });
     const d=$('theme_day');   if(d)  d.onchange=()=>setPairedTheme('themeDay',d.value);
     const n=$('theme_night'); if(n)  n.onchange=()=>setPairedTheme('themeNight',n.value);
     if(window.ICONS){
       host.querySelectorAll('ui-icon[name="check"]').forEach(i=>{i.innerHTML=window.ICONS.check||'';});
-      host.querySelectorAll('ui-icon[name="gem"]').forEach(i=>{i.innerHTML=window.ICONS.gem||'';});   // badge icon, injected by ProButtonManager
     }
   }
   function applyFollowNotify(status) {

@@ -730,7 +730,7 @@
   "settings.autoRefresh.off": "desactivado",
   "settings.autoRefresh.title": "intervalo de auto-actualización",
   "settings.connection": "Conexión al rastreador y autenticación…",
-  "settings.connection.title": "Configurar conexión y autenticación para Azure DevOps o Linear",
+  "settings.connection.title": "Configurar conexión y autenticación para Azure DevOps",
   "settings.customizeEmojis.title": "Personalizar emojis o imágenes de reacciones",
   "settings.customizeLayout": "Personalizar diseño…",
   "settings.customizeLayout.title": "reordenar / mostrar-ocultar botones de la barra y campos del panel de elementos",

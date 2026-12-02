@@ -284,6 +284,12 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     if (sendResponse) sendResponse({ ok: true });
     return false; // synchronous ack; the GA POST runs detached
   }
+  if (msg.action === "gaConfigured") {
+    let configured = false;
+    try { configured = !!globalThis.AdoAnalytics.configured(); } catch (_) {}
+    if (sendResponse) sendResponse({ configured });
+    return false;
+  }
   if (msg.action === "fetchHostedAI") {
     // STUB (Stage 2): forward { license_key, installation_id, prompt, context } to
     // the Go backend /api/ai/prompt, which injects the server-side LLM key and

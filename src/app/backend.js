@@ -146,6 +146,7 @@
     Object.assign(global.api, global.AdoProvider);
   }
 
+  // register() already makes ADO the default; persisting here would overwrite the
+  // user's saved provider before boot.js restores it.
   Backend.register(adoProvider);
-  Backend.setActive('ado');
 })(typeof globalThis !== 'undefined' ? globalThis : window);

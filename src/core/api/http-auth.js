@@ -43,7 +43,7 @@ function getDefaultAdoTenant() {
 async function oauthSignIn(clientId, tenant) {
   clientId = (clientId || "").trim() || getDefaultAdoClientId();
   tenant = (tenant || "").trim() || getDefaultAdoTenant();
-  if (!clientId || clientId === 'YOUR_ADO_CLIENT_ID') throw new Error("Application (client) ID is required (configure App.OAUTH_CONFIG.ado.clientId in src/app/oauth-config.js)");
+  if (!clientId || clientId === 'YOUR_ADO_CLIENT_ID') throw new Error("Application (client) ID is required.");
   const redirectUri = oauthRedirectUri();
   const verifier = randB64Url(32);
   const challenge = await pkceChallenge(verifier);

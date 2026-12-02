@@ -1,6 +1,6 @@
 # Privacy Policy — ADO Atlas
 
-**Effective date:** 2026-05-31
+**Effective date:** 2026-12-02
 
 ADO Atlas ("the extension") is an independent browser extension that displays and
 manages your Azure DevOps work items. This policy explains exactly what data the
@@ -29,21 +29,24 @@ any third party:
   ignored after 24 hours and can be cleared at any time.
 
 The extension makes network requests only to Azure DevOps (and, for Microsoft
-sign-in, the Microsoft login service), to your configured cloud AI provider (if configured and approved), and to Google Analytics (only if you explicitly opt in to telemetry), over HTTPS:
+sign-in, the Microsoft login service) and to your configured cloud AI provider (if
+configured and approved), over HTTPS. These are the only destinations it can reach:
 
 - `https://dev.azure.com` — to read and update your work items.
+- `https://<org>.visualstudio.com` — only to display images embedded in work
+  items that use the legacy Azure DevOps address of your organization.
 - `https://app.vssps.visualstudio.com` — only when you click **Load** in setup,
   to list the organizations and projects your account can access (a convenience;
   you can type them manually instead).
 - `https://login.microsoftonline.com` — **only if you use Microsoft sign-in**, to
   complete the OAuth sign-in and to refresh the access token. Not contacted at
   all when you authenticate with a PAT.
-- `https://generativelanguage.googleapis.com` or `https://api.openai.com` (or a custom endpoint) — **only if you configure your own cloud AI API keys** and trigger AI Summarization or AI Text Editing.
-- `https://www.google-analytics.com` — **only if you explicitly opt-in to usage telemetry**.
+- `https://generativelanguage.googleapis.com` or `https://api.openai.com` — **only if you configure your own cloud AI API keys**, grant the browser permission for that host when asked, and trigger AI Summarization or AI Text Editing.
 
-### Anonymous Usage Telemetry
+### No usage telemetry
 
-If you explicitly opt-in (via the initial boot dialog or settings), the extension collects anonymous usage statistics (such as which views and features are used) via Google Analytics to help improve the extension. No work-item descriptions, titles, comments, credentials, or personal info are ever sent. Telemetry is strictly opt-in and is disabled by default.
+The extension does not collect usage statistics or analytics of any kind and does
+not contact any analytics service.
 
 ### Cloud AI Data Transmission
 

@@ -730,7 +730,7 @@
   "settings.autoRefresh.off": "off",
   "settings.autoRefresh.title": "auto-refresh interval",
   "settings.connection": "Tracker Connection & Auth…",
-  "settings.connection.title": "Configure connection & authentication for Azure DevOps or Linear",
+  "settings.connection.title": "Configure connection & authentication for Azure DevOps",
   "settings.customizeEmojis.title": "Customize reactions emojis or images",
   "settings.customizeLayout": "Customize layout…",
   "settings.customizeLayout.title": "reorder / show-hide toolbar buttons and work-item panel fields",

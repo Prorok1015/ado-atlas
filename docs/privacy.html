@@ -25,7 +25,7 @@
 <div class="wrap">
   <a class="back" href="index.html">&larr; ADO Atlas</a>
   <h1>Privacy Policy — ADO Atlas</h1>
-  <p class="eff"><b>Effective date:</b> 2026-05-31</p>
+  <p class="eff"><b>Effective date:</b> 2026-12-02</p>
 
   <p>ADO Atlas ("the extension") is an independent browser extension that displays and
      manages your Azure DevOps work items. This policy explains exactly what data the
@@ -50,18 +50,19 @@
   </ul>
 
   <h2>What the extension sends, and to whom</h2>
-  <p>The extension makes network requests to Azure DevOps, to your configured cloud AI provider (if configured and approved), and to Google Analytics (only if you explicitly opt-in to telemetry), over HTTPS:</p>
+  <p>The extension makes network requests only to Azure DevOps (and, for Microsoft sign-in, the Microsoft login service) and to your configured cloud AI provider (if configured and approved), over HTTPS. These are the only destinations it can reach:</p>
   <ul>
     <li><code>https://dev.azure.com</code> — to read and update your work items.</li>
+    <li><code>https://&lt;org&gt;.visualstudio.com</code> — only to display images embedded in work items that use the
+        legacy Azure DevOps address of your organization.</li>
     <li><code>https://app.vssps.visualstudio.com</code> — only when you click <b>Load</b> in setup, to list the
         organizations and projects your account can access.</li>
     <li><code>https://login.microsoftonline.com</code> — <b>only if you use Microsoft sign-in</b>, to complete the
         OAuth sign-in and refresh the access token.</li>
-    <li><code>https://generativelanguage.googleapis.com</code> or <code>https://api.openai.com</code> (or a custom endpoint) — <b>only if you configure your own cloud AI API keys</b> and trigger AI Summarization or AI Text Editing.</li>
-    <li><code>https://www.google-analytics.com</code> — <b>only if you explicitly opt-in to usage telemetry</b>.</li>
+    <li><code>https://generativelanguage.googleapis.com</code> or <code>https://api.openai.com</code> — <b>only if you configure your own cloud AI API keys</b>, grant the browser permission for that host when asked, and trigger AI Summarization or AI Text Editing.</li>
   </ul>
-  <p>The extension collects anonymous usage statistics (such as which views and features are used) via Google Analytics to help improve the extension <b>only if you explicitly opt-in</b> (either on first boot or in settings). Telemetry is off by default.
-     Furthermore, if you configure your own cloud AI keys, work-item contents (descriptions/comments) are transmitted to the configured AI provider after user confirmation. On-device models process all data locally on your device.</p>
+  <p>The extension does not collect usage statistics or analytics of any kind and does not contact any analytics service.
+     If you configure your own cloud AI keys, work-item contents (descriptions/comments) are transmitted to the configured AI provider after user confirmation. On-device models process all data locally on your device.</p>
 
   <h3>Files you attach to a work item</h3>
   <p>When you paste, drop, or pick a file inside the <b>Description</b> editor, the file's bytes are uploaded

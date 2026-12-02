@@ -1240,10 +1240,12 @@
           const doSave = (savedFilters) => {
             const maxFilters = getMaxSavedFilters();
             if (savedFilters.length >= maxFilters) {
-              if (window.EntitlementManager && !window.EntitlementManager.gate('filter_presets')) {
-                saveDialog.style.display = 'none';
-                return;
-              }
+              // A hard cap, not a paywall: the presets share one chrome.storage.sync item,
+              // whose per-item quota is small.
+              saveDialog.style.display = 'none';
+              const msg = L('filter.save.limitReached', { count: savedFilters.length, max: maxFilters }, `You already have ${savedFilters.length}/${maxFilters} saved filters. Delete one to save a new one.`);
+              if (window.customAlert) window.customAlert(msg, L('filter.save.title', null, 'Save Filter'));
+              return;
             }
             savedFilters.push({ id: Date.now().toString(), name, config: JSON.parse(JSON.stringify(currentIR)) });
             const onDone = () => {
