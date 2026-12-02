@@ -819,6 +819,7 @@
   "setup.oauth.copy.title": "Скопировать в буфер обмена",
   "setup.oauth.enterClient": "Enter the Application (client) ID first.",
   "setup.oauth.intro": "Войдите с учётной записью Microsoft (Entra ID) — не нужно копировать токен, и он\n         обновляется автоматически. Требуется одноразовая регистрация приложения; см.\n         <a href=\"https://prorok1015.github.io/ado-atlas/oauth-setup.html\" target=\"_blank\" rel=\"noopener noreferrer\">руководство по настройке</a>.",
+  "setup.oauth.ownClientHint": "Введите идентификатор приложения (клиента) из вашей собственной регистрации приложения в Microsoft Entra и добавьте в это приложение URI перенаправления, указанный ниже.",
   "setup.oauth.oneClick": "Вход через Microsoft в 1 клик",
   "setup.oauth.oneClick.title": "Вход через Microsoft в один клик — регистрация приложения Entra не требуется (Pro)",
   "setup.oauth.orRegister": "— или зарегистрируйте своё приложение (бесплатно) —",

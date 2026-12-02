@@ -35,10 +35,6 @@
     $('oauth-tenant-id').style.display=$('oauth-tenant-mode').value==='custom'?'block':'none';
   }
   function hasDefaultAdoClientId(){ return !!(App.hasOAuthClientId && App.hasOAuthClientId('ado')); }
-  // Shown when a client ID ships with the build, or for users who already set up their own Entra app.
-  function showOauthOption(visible){
-    const bar=$('auth-mode');if(bar)bar.style.display=visible?'':'none';
-  }
   async function doOauthSignIn(){
     const cid=$('oauth-client').value.trim(),tenant=oauthTenantValue();
     if(!cid&&!hasDefaultAdoClientId()){$('oauth-status').textContent=window.i18n.t('setup.oauth.enterClient', 'Enter the Application (client) ID first.');return;}
@@ -219,7 +215,7 @@
       });
     }
     $('setup-load-hint').innerHTML=window.i18n.t('setup.hintHtml', 'Paste a PAT, then fill in your Organization and Project (both are in your dev.azure.com/&lt;org&gt;/&lt;project&gt; URL). The project list fills in automatically once the org is set.');
-    showOauthOption(hasDefaultAdoClientId());
+    $('oauth-client-hint').style.display=hasDefaultAdoClientId()?'none':'';   // no shipped client ID → user brings their own Entra app
     try{$('oauth-redirect').value=api.oauthRedirectUri();}catch(e){$('oauth-redirect').value=window.i18n.t('setup.oauth.availableOnceLoaded', '(available once the extension is loaded)');}
     const cfg=api.getConfig();   // promise — fill async
     cfg.then(c=>{
@@ -233,7 +229,6 @@
       if(t==='organizations'){$('oauth-tenant-mode').value='organizations';$('oauth-tenant-id').value='';}
       else{$('oauth-tenant-mode').value='custom';$('oauth-tenant-id').value=t;}
       updateTenantField();
-      showOauthOption(hasDefaultAdoClientId()||c.authMode==='oauth'||!!c.oauthClientId);
       setAuthPane(c.authMode==='oauth'?'oauth':'pat');
       $('oauth-status').innerHTML=(c.authMode==='oauth'&&c.oauthAccess)?(currentUser?('<ui-icon name="check"></ui-icon> '+window.i18n.t('setup.oauth.signedInAs', 'Signed in as {name}', {name: htmlEsc(currentUser)})):'<ui-icon name="check"></ui-icon> '+window.i18n.t('setup.oauth.signedIn', 'Signed in')):'';
       const signedIn=(c.authMode==='oauth')?!!c.oauthAccess:!!c.pat;

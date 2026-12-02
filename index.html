@@ -572,7 +572,7 @@
     </div>
 
     <div id="setup-pane-ado">
-      <div class="seg" id="auth-mode" style="display:none; margin-bottom:10px">
+      <div class="seg" id="auth-mode" style="margin-bottom:10px">
       <button data-am="pat" class="on" data-i18n="setup.authMode.token">Token</button>
       <button data-am="oauth" data-i18n="setup.authMode.oauth">Microsoft sign-in</button>
     </div>
@@ -603,6 +603,7 @@
          <a href="https://prorok1015.github.io/ado-atlas/oauth-setup.html" target="_blank" rel="noopener noreferrer">the setup guide</a>.</p>
       <label data-i18n="setup.oauth.clientId">Application (client) ID</label>
       <input id="oauth-client" placeholder="00000000-0000-0000-0000-000000000000" autocomplete="off">
+      <p class="hint" id="oauth-client-hint" data-i18n="setup.oauth.ownClientHint">Enter the Application (client) ID of your own Microsoft Entra app registration, and add the Redirect URI shown below to that app.</p>
       <label data-i18n="setup.oauth.tenant">Account type / tenant</label>
       <select id="oauth-tenant-mode" style="width:100%">
         <option value="organizations" data-i18n="setup.oauth.tenant.work">Work or school account</option>

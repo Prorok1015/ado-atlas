@@ -819,6 +819,7 @@
   "setup.oauth.copy.title": "In die Zwischenablage kopieren",
   "setup.oauth.enterClient": "Enter the Application (client) ID first.",
   "setup.oauth.intro": "Melden Sie sich mit Ihrem Microsoft-Konto (Entra ID) an — kein Token zum Kopieren, und es\n         wird automatisch aktualisiert. Eine einmalige App-Registrierung ist erforderlich; siehe\n         <a href=\"https://prorok1015.github.io/ado-atlas/oauth-setup.html\" target=\"_blank\" rel=\"noopener noreferrer\">die Einrichtungsanleitung</a>.",
+  "setup.oauth.ownClientHint": "Geben Sie die Anwendungs-ID (Client-ID) Ihrer eigenen Microsoft-Entra-App-Registrierung ein und fügen Sie dieser App den unten angezeigten Umleitungs-URI hinzu.",
   "setup.oauth.oneClick": "Microsoft-Anmeldung mit 1 Klick",
   "setup.oauth.oneClick.title": "Mit einem Klick bei Microsoft anmelden — keine Entra-App-Registrierung erforderlich (Pro)",
   "setup.oauth.orRegister": "— oder registrieren Sie Ihre eigene App (kostenlos) —",
