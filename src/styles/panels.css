@@ -72,7 +72,7 @@ a.adolink{color:var(--accent);font-size:0.923rem;text-decoration:none}
 .bcols-row.dragging{opacity:.4}
 .bcols-row.dropover{border-color:var(--accent)}
 .bcols-row .grip{cursor:grab;color:var(--muted);user-select:none;padding:0 2px}
-.bcols-row label{flex:1;display:flex;align-items:center;gap:0.462rem;cursor:pointer;min-width:0}
+.bcols-row label{flex:1;display:flex;align-items:center;gap:0.462rem;cursor:pointer;min-width:0;text-transform:none;letter-spacing:normal;font-size:inherit;color:inherit}
 /* global input styles would otherwise stretch the checkbox and squeeze the name */
 .bcols-row input[type=checkbox]{flex:none;width:auto;margin:0}
 .bcols-row label .sbadge{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
