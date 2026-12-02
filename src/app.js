@@ -604,6 +604,6 @@ function wireSetup(){
    BAR_ITEMS/SIDE_GROUPS/BULK_ITEMS, sideOrder/barOrder/bulkOrder, activeWType, currentSideLayout, cz*. */
 
 /* main init: initialBoot + setupSettingsTooltips/loadIdentity/loadFilterData/
-   wirePremiumPlaceholders -> app/init.js (bare). initialBoot called bare from boot.js + setup.js. */
+   wireRoadmapButton -> app/init.js (bare). initialBoot called bare from boot.js + setup.js. */
 
 /* boot: DOMContentLoaded bootstrap + debug hook + global smart-paste dispatcher -> app/boot.js (bare, loads last). */

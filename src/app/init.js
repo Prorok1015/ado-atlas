@@ -330,7 +330,7 @@ function wireEntitlementGuards(){
     if(typeof setStatus==='function'){
       setStatus(window.i18n
         ? window.i18n.t('entitlement.reverted',{features:reverted.join(', ')})
-        : 'Pro features reverted to free defaults: '+reverted.join(', '), true);
+        : 'Some settings were reset to defaults: '+reverted.join(', '), true);
     }
   };
 

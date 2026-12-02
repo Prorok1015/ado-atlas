@@ -199,7 +199,7 @@ Click any item to open the side editor. Beyond the usual fields:
 | `src/core/lib.js` | Pure, deterministic utility library (WIQL builder, text⇄HTML parser, business hours time math) with zero DOM/Node dependencies. |
 | `src/core/api/` | Centralized REST client architecture for communicating with Azure DevOps (retry backoff, Entra auth, query compilation). |
 | `src/app/` | UI and interactive view state controllers (tree, graph, board, timeline, comment activity, layout customization, undo/redo). |
-| `src/components/` | Reusable, self-contained UI components (LayerManager stacking context, PremiumPaywall dialog, FilterBuilderModal, ProButtonManager). |
+| `src/components/` | Reusable, self-contained UI components (LayerManager stacking context, FilterBuilderModal, Roadmap panel, feature catalog). |
 | `src/ai/` | Extensible AI interface abstractions (AITextEditor, AISearchService, AISummarizer), registering Gemini Nano & custom Cloud AI models. |
 | `src/locales/` | JSON locale dictionaries for translation keys (`en`, `ru`, `de`, `es`, `pseudo`) loaded dynamically by the i18n manager. |
 | `src/styles/` | Modular vanilla CSS styling system derived entirely from unified CSS variable design tokens. |
@@ -235,10 +235,16 @@ npm test        # or: node tests/lib.test.js
 - **The icon does nothing** — open `chrome://extensions`, click "service worker"
   under the extension card to see its console.
 
+## Roadmap
+
+Everything in ADO Atlas is free. Ideas that are not built yet are listed in
+**Settings → Roadmap & ideas**; if you need one of them, email
+atlas@miragetalk.com.
+
 ## License
 
 **Proprietary — © 2026 Zakhar Lebediuk, all rights reserved.** The source is
 visible for review only; no rights to use, copy, modify, or redistribute it are
 granted. See [LICENSE](LICENSE). Bundled third-party libraries in `vendor/`
 remain under their own MIT licenses — see [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
-For commercial licensing, contact prorok1015@gmail.com.
+For commercial licensing, contact atlas@miragetalk.com.

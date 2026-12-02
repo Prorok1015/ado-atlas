@@ -155,12 +155,16 @@ recursively, so new subfolders ship automatically.
 - Do not assume Azure DevOps features are globally active (e.g., sprints, story points, or parent-child hierarchy).
 - Before rendering UI components (like the Gantt timeline, sprint board columns, or dependency graphs), query \`api.capabilities\` to ensure they degrade gracefully when a provider does not support them (Jira/GitHub compatibility).
 
-### 4. Feature Gating Model (Free Preview)
-- **Three-State Gating**:
-  - \`free\`: Feature is blocked; clicking it triggers the premium paywall modal.
-  - \`preview\`: Feature is fully functional but marked with a gold \`PRO · Free Preview\` badge and shows a one-time onboarding banner (cached in local storage).
-  - \`pro\`: Feature is fully functional without badges or banners.
-- Preview features must be defined statically in the client-side configuration array in \`EntitlementManager\` to run without backend dependencies.
+### 4. Feature Gating Model (paused)
+- Billing is paused and **nothing is gated**. `ProCatalog.MONETIZATION_ENABLED` is `false`, so
+  `ProCatalog.tier()` reports `'free'` for every key, `EntitlementManager.gate()` /
+  `isEntitled()` always return `true`, and entitlement guards (e.g. the theme guard) never revert.
+- The paywall (`premium-paywall.js`), PRO/PREVIEW badges and all purchase UI were removed for the
+  Chrome Web Store listing. Not-yet-built features are shown only in the read-only
+  **Roadmap & ideas** panel (`pro-features.js` → `RoadmapPanel`, fed by `ProCatalog.roadmap()`),
+  with a contact link built from `App.const.CONTACT_EMAIL`.
+- `tools/check-premium.js` and `tests/entitlement.test.js` enforce this: every feature free, no
+  `data-pro-feature`, no paywall entry points, no paid-tier copy in locales.
 
 ### 5. Multi-Channel Distribution & CORS Architecture
 - **Microsoft Edge Add-ons**: Built using the same Chromium bundle, but must account for a separate extension redirect URI (e.g. \`https://<edge-id>.chromiumapp.org/\`) in the Entra ID application registration.
@@ -184,7 +188,7 @@ recursively, so new subfolders ship automatically.
 - **Activation Limits**: A single subscription key is capped at a maximum of **3 active devices** (e.g., home PC, office PC, laptop).
 - **Grace Period**: To protect users from transient network or server offline failures, a 7-day grace period is enforced. A license remains functional on a device if the last successful online validation timestamp occurred within 7 days.
 
-### 9. Client-Side Pro Features Architecture
+### 9. Client-Side Feature Architecture (design notes — check `ProCatalog` status for what is built)
 - **Analytics Dashboard**: Computes metrics from the work-item Revisions API (`GET {proj}/_apis/wit/workItems/{id}/updates` pooled with concurrency limit 6). Shows Cycle Time distribution percentiles, Flow Efficiency (business hours aware), WIP / CFD cumulative flow stacked area charts, Aging WIP, and Stale Items (no revisions for N days). All math calculations are pure functions in `lib.js` (unit tested) and plots are rendered as responsive inline SVGs with no external CDN charting libraries.
 - **Conditional Formatting**: Restyles cards in Board, rows in Tree, and bars in Timeline using user-defined rule objects `{ when: FilterIR-condition, then: styles }`. Rule matching and style merging are executed as pure functions in `lib.js` (unit tested) using the `FilterIR` predicate model.
 - **Quick Task Templates**: Named presets saved to `App.prefs` (sync pref `taskTemplates`) that prefill the create-item form (title, tags, iteration, description boilerplate). Managed via a custom overlay canvas.

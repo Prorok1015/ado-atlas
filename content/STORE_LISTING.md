@@ -64,6 +64,9 @@ Privacy first
   local copy of the bytes.
 • A PAT-expiry countdown reminds you before your token lapses.
 
+Everything is free — there are no paid tiers. Ideas that are not built yet are
+listed under Settings → Roadmap & ideas; email atlas@miragetalk.com if you need one.
+
 ADO Atlas is an independent project and is not affiliated with or endorsed by
 Microsoft. "Azure DevOps" is a trademark of Microsoft Corporation.
 
@@ -101,7 +104,7 @@ Azure DevOps REST API directly with the user's Personal Access Token.
 - **Host permission `https://login.microsoftonline.com/*`** — Microsoft sign-in
   only: completes the OAuth (PKCE) sign-in and refreshes the access token. Not
   contacted when the user authenticates with a PAT.
-- **alarms** — Power background alarms to periodically trigger checks for notifications and subscription updates.
+- **alarms** — Power background alarms to periodically trigger checks for notifications.
 - **notifications** — Displays rich OS-level desktop notifications when the user is mentioned in a work item or when updates occur on followed items.
 - **Host permission `https://generativelanguage.googleapis.com/*`** — Connects directly to the Google Gemini API to run advanced semantic query parsing when cloud AI provider is selected.
 - **Host permission `https://api.openai.com/*`** — Connects directly to the OpenAI API to run advanced semantic query parsing when cloud AI provider is selected.

@@ -9,8 +9,7 @@
 //   1. every theme in settings.js THEMES has a body.theme-<id> block in premium.css
 //      declaring all 11 tokens (premium themes only — dark/light live in base.css);
 //   2. theme-init.js THEME_BASE agrees with settings.js on every id and its base;
-//   3. every premium theme's `feature` key exists in ProButtonManager TIERS and in
-//      PremiumPaywall FEATURES, so the gate and the paywall pitch can both resolve it.
+//   3. every extra theme's `feature` key is declared in ProCatalog.
 const fs = require("fs");
 const path = require("path");
 
@@ -76,13 +75,13 @@ if (!baseBlock) {
 }
 
 // ---- 4. every premium theme is a declared feature ------------------------------------------
-// Tier and pitch copy live in ProCatalog now (one registry for every premium feature);
-// tools/check-premium.js validates those. Here we only assert the link exists at all.
+// ProCatalog is the one feature registry; tools/check-premium.js validates it. Here we only
+// assert the link exists at all.
 const catalog = require(path.join(root, "src/components/pro-catalog.js"));
 for (const [id, t] of Object.entries(themes)) {
   if (!t.feature) continue;
   if (!catalog.has(t.feature)) {
-    errors.push(`ProCatalog has no feature "${t.feature}" (theme "${id}") — its tier would silently default to 'pro' and the paywall would show the generic pitch`);
+    errors.push(`ProCatalog has no feature "${t.feature}" (theme "${id}") — declare it in src/components/pro-catalog.js`);
   }
 }
 
