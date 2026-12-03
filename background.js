@@ -1,6 +1,7 @@
 importScripts(
   'src/core/lib.js',
   'src/core/api/core.js',
+  'src/core/api/capabilities.js',
   'src/core/api/http-auth.js',
   'src/core/api/query.js',
   'src/core/api/endpoints.js',

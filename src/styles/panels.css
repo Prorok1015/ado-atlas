@@ -21,6 +21,9 @@ a.adolink{color:var(--accent);font-size:0.923rem;text-decoration:none}
 #morepanel select{min-width:7.077rem}
 #morepanel .mrow-full{margin-top:2px;padding-top:0.692rem;border-top:1px solid var(--line)}
 #morepanel .mrow-full .btn{width:100%}
+/* Token lacks an optional scope (AdoCaps) — the connection entry says so */
+.caps-limited{margin-left:0.462rem;padding:0 0.462rem;border-radius:999px;font-size:0.769rem;line-height:1.5;color:#d29922;border:1px solid currentColor}
+body.light .caps-limited{color:#9a6700}
 #morebtn.on{background:var(--accent);color:#fff;border-color:var(--accent)}
 
 /* ---- Export dropdown panel styling ---- */

@@ -495,6 +495,15 @@ a[data-vss-mention]{background:rgba(59,125,224,0.1);color:var(--accent);padding:
 .mention-pop .mrow .mname{flex:1;color:var(--txt);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .mention-pop .mrow .mmail{color:var(--muted);font-size:0.769rem;flex:none;max-width:10rem;overflow:hidden;text-overflow:ellipsis}
 .mention-pop .mempty{padding:0.615rem 0.769rem;font-size:0.923rem;color:var(--muted)}
+/* "your token can't …" footer (caps-hint.js) — mention dropdown and people pickers */
+.caps-hint{--caps-warn:#d29922;display:flex;align-items:flex-start;gap:0.462rem;padding:0.462rem 0.769rem;border-top:1px solid var(--line);background:var(--panel2);color:var(--muted);font-size:0.808rem;line-height:1.45;white-space:normal;cursor:default}
+body.light .caps-hint{--caps-warn:#9a6700}
+.caps-hint>ui-icon{flex:none;width:14px;height:14px;margin-top:1px;color:var(--caps-warn)}
+.caps-hint .caps-hint-text{flex:1;min-width:0}
+.caps-hint a{color:var(--accent);text-decoration:none;white-space:nowrap}
+.caps-hint a:hover{text-decoration:underline}
+.caps-hint-x{flex:none;background:none;border:0;padding:0 0.154rem;color:var(--muted);font-size:1.077rem;line-height:1;cursor:pointer}
+.caps-hint-x:hover{color:var(--txt)}
 #status{font-size:0.923rem;color:var(--muted);min-height:1.231rem}
 #statusbar{flex:none;background:var(--panel);border-top:1px solid var(--line);padding:0.231rem 0.923rem;font-size:0.923rem;min-height:1.538rem;line-height:1.4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 

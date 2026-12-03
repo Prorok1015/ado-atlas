@@ -112,7 +112,7 @@
       </div>
       <div class="mrow mrow-full"><button class="btn" id="tutorialbtn" data-i18n-title="settings.tours.title" title="Replay interactive feature tours"><ui-icon name="book"></ui-icon> <span data-i18n="settings.tours">Interactive Tours…</span></button></div>
       <div class="mrow mrow-full"><button class="btn btn-ai" id="ai_settings_btn" style="position: relative;" data-i18n-title="settings.aiModels.title" title="Configure on-device or cloud AI models"><ui-icon name="sparkles"></ui-icon> <span data-i18n="settings.aiModels">AI Models & Connections…</span> <span class="ai-beta-badge-tiny" style="position: absolute; top: -0.385rem; right: -0.385rem; font-size: 0.615rem; padding: 0.077rem 0.308rem; pointer-events: none; z-index: 5;">BETA</span></button></div>
-      <div class="mrow mrow-full"><button class="btn" id="settingsbtn" data-i18n-title="settings.connection.title" title="Configure connection &amp; authentication for Azure DevOps"><ui-icon name="settings"></ui-icon> <span data-i18n="settings.connection">Tracker Connection &amp; Auth…</span></button></div>
+      <div class="mrow mrow-full"><button class="btn" id="settingsbtn" data-i18n-title="settings.connection.title" title="Configure connection &amp; authentication for Azure DevOps"><ui-icon name="settings"></ui-icon> <span data-i18n="settings.connection">Tracker Connection &amp; Auth…</span><span class="caps-limited" id="caps-limited" style="display:none" data-i18n="caps.limited">limited</span></button></div>
       <div class="mrow mrow-full"><button class="btn" id="roadmap_btn" data-i18n-title="settings.roadmap.title" title="Features that are planned but not built yet"><ui-icon name="map"></ui-icon> <span data-i18n="settings.roadmap">Roadmap &amp; ideas</span></button></div>
     </div>
   </span>
@@ -651,6 +651,8 @@
         <div class="setup-hint" id="setup-project-hint" aria-live="polite"></div>
       </div>
 
+      <div class="setup-caps" id="setup-caps" aria-live="polite"></div>
+
       <details id="setup-more" class="setup-more">
         <summary data-i18n="setup.moreOptions">More options</summary>
         <label for="setup-expiry-trigger" data-i18n-html="setup.pat.expiryLabel">PAT expiry <span style="color:var(--muted);font-weight:400">(optional — copy from the token page for a validity countdown)</span></label>
@@ -866,6 +868,7 @@
 <script src="src/core/lib.js"></script>
 <script src="src/components/i18n.js"></script>
 <script src="src/core/api/core.js"></script>
+<script src="src/core/api/capabilities.js"></script>
 <script src="src/core/api/http-auth.js"></script>
 <script src="src/core/api/query.js"></script>
 <script src="src/core/api/endpoints.js"></script>
@@ -874,6 +877,7 @@
 <script src="src/core/api/time.js"></script>
 <script src="src/core/api/facade.js"></script>
 <script src="src/components/markdown-editor.js"></script>
+<script src="src/components/caps-hint.js"></script>
 <script src="src/components/card-picker.js"></script>
 <script src="src/components/tags-editor.js"></script>
 <script src="src/components/date-range-picker.js"></script>

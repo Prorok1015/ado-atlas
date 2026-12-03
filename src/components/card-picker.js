@@ -111,6 +111,15 @@ function createCardPicker(base,opts){
     });
     const first=list.querySelector('.prow[data-i]');     // cap the visible window at ~5 rows, rest scrolls
     if(first)list.style.maxHeight=(first.offsetHeight*5)+'px';
+    drawFooter();
+  }
+  function drawFooter(){
+    const p=Pick();if(!p)return;
+    const old=p.querySelector('.caps-hint');if(old)old.remove();
+    const h=prov.footer?prov.footer():null;
+    if(!h)return;
+    p.insertAdjacentHTML('beforeend',CapsHint.html(h));
+    CapsHint.wire(p,h);
   }
   function highlight(){
     const list=Results(); if(!list)return;
@@ -357,6 +366,7 @@ function assigneePickerProvider(){
       return out;
     },
     // no apiExpand — the project roster is already loaded into `assignees`
+    footer(){return window.CapsHint?CapsHint.pick('assignee'):null;},
   };
 }
 

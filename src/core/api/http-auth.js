@@ -304,7 +304,7 @@ async function classifyAuthFailure(method, url, status, err, options) {
     err.code = "capability_denied";
   }
   const denied = status === 401 ? err.code === "capability_denied" : caps.deniedBy(cap, 403);
-  if (denied) caps.store.record(cap, "denied").catch(() => {});
+  if (denied) await caps.store.record(cap, "denied").catch(() => {});   // callers may read the state right after the throw
   if (cap === "workItemsWrite" && (err.code === "capability_denied" || status === 403)) {
     err.detail = err.message;
     err.message = writeDeniedMessage(status);

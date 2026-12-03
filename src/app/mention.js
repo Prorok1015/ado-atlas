@@ -47,12 +47,19 @@ function closeMention(){
 }
 function drawMention(){
   const p=$('s_mention');if(!p)return;
-  if(!mentionState.rows.length){p.innerHTML='<div class="mempty">no matches — keep typing</div>';return;}
+  const hint=window.CapsHint?CapsHint.pick('people'):null;
+  const foot=hint?CapsHint.html(hint):'';
+  if(!mentionState.rows.length){
+    p.innerHTML=`<div class="mempty">${htmlEsc(window.i18n.t('mention.noMatches','no matches — keep typing'))}</div>`+foot;
+    if(hint)CapsHint.wire(p,hint);
+    return;
+  }
   p.innerHTML=mentionState.rows.map((r,i)=>
     `<div class="mrow${i===mentionState.idx?' on':''}" data-i="${i}">`+
       `<span class="mname">${htmlEsc(r.displayName)}${r.isGroup?' <span class="pcnone">(group)</span>':''}</span>`+
       (r.mail?`<span class="mmail">${htmlEsc(r.mail)}</span>`:'')+
-    `</div>`).join('');
+    `</div>`).join('')+foot;
+  if(hint)CapsHint.wire(p,hint);
   p.querySelectorAll('.mrow').forEach(r=>{
     r.onmousedown=e=>{e.preventDefault();mentionState.idx=+r.dataset.i;pickMention();};
     r.onmouseenter=()=>{
