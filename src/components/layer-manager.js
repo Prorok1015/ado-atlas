@@ -83,7 +83,9 @@ const LayerManager = {
   },
 
   clampPopover(element) {
-    if (!element) return;
+    // Full-screen dialogs open as popovers only to stack above fullscreen panels; clamping
+    // their inset:0 backdrop collapsed it into a strip on the left.
+    if (!element || element.classList.contains('modal-backdrop')) return;
     requestAnimationFrame(() => {
       const rect = element.getBoundingClientRect();
       const vw = window.innerWidth;
