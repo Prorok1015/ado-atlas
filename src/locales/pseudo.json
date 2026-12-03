@@ -983,7 +983,7 @@
   "caps.workItemsWrite.label": "[!Editing work items!]",
   "caps.workItemsWrite.why": "[!changes, comments and new items can’t be saved.!]",
   "caps.projectTeam.label": "[!Projects and teams!]",
-  "caps.projectTeam.why": "[!without it, the project list and the people list for Assigned fall back to recent assignees.!]",
+  "caps.projectTeam.why": "[!without it, you type the project name yourself and the Assigned list only shows recent assignees.!]",
   "caps.identitySearch.label": "[!Organization-wide people search!]",
   "caps.identitySearch.why": "[!without it, @mentions only suggest people from your project’s teams.!]",
   "caps.checking": "[!Checking what this token can do…!]",

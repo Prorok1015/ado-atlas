@@ -1052,7 +1052,7 @@
   "caps.workItemsWrite.label": "Edición de elementos de trabajo",
   "caps.workItemsWrite.why": "no se pueden guardar cambios, comentarios ni elementos nuevos.",
   "caps.projectTeam.label": "Proyectos y equipos",
-  "caps.projectTeam.why": "sin él, no hay lista de proyectos y la lista de personas para «Asignado» solo muestra asignados recientes.",
+  "caps.projectTeam.why": "sin él, escribes el nombre del proyecto a mano y la lista de «Asignado» solo muestra asignados recientes.",
   "caps.identitySearch.label": "Búsqueda de personas en toda la organización",
   "caps.identitySearch.why": "sin él, las @menciones solo sugieren personas de los equipos del proyecto.",
   "caps.checking": "Comprobando qué puede hacer este token…",

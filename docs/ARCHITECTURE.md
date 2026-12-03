@@ -97,8 +97,9 @@ namespacing pervasive infra is churn with no benefit. `$`, `api`, `AdoLib` stay 
 → types → timeline → item-create → settings → snapshot → setup → command-palette →
 filters → dependencies → activity → graph → board → tree → bulk → date-pickers →
 attachments → mention → side-panel → editor → layout → sprint-edit → init → app.js →
-**boot.js (last)**`. `src/core/api/*` load in dependency order before the app scripts;
-`background.js importScripts` mirrors that api order for the service worker.
+**boot.js (last)**`. `src/core/api/*` load in dependency order before the app scripts (`capabilities.js` right after
+`core.js`: `req()` classifies 401/403 through it); `background.js importScripts` mirrors that api
+order for the service worker.
 
 ## Gate (run before every commit)
 

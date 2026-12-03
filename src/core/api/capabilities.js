@@ -29,7 +29,7 @@
       required: false, probe: true,
       scope: "Project and Team · Read", scopeKey: "setup.pat.scopeProject",
       label: "Projects and teams", labelKey: "caps.projectTeam.label",
-      why: "without it, the project list and the people list for Assigned fall back to recent assignees.", whyKey: "caps.projectTeam.why",
+      why: "without it, you type the project name yourself and the Assigned list only shows recent assignees.", whyKey: "caps.projectTeam.why",
     },
     identitySearch: {
       required: false, probe: true,

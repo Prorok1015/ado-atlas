@@ -1052,7 +1052,7 @@
   "caps.workItemsWrite.label": "Work Items bearbeiten",
   "caps.workItemsWrite.why": "Änderungen, Kommentare und neue Elemente können nicht gespeichert werden.",
   "caps.projectTeam.label": "Projekte und Teams",
-  "caps.projectTeam.why": "ohne diese Berechtigung gibt es keine Projektliste, und die Personenliste für „Zugewiesen“ zeigt nur zuletzt zugewiesene Personen.",
+  "caps.projectTeam.why": "ohne diese Berechtigung geben Sie den Projektnamen selbst ein, und die Liste für „Zugewiesen“ zeigt nur zuletzt zugewiesene Personen.",
   "caps.identitySearch.label": "Personensuche in der ganzen Organisation",
   "caps.identitySearch.why": "ohne diese Berechtigung schlagen @Erwähnungen nur Personen aus den Teams des Projekts vor.",
   "caps.checking": "Prüfe, was dieses Token darf…",
