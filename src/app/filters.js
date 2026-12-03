@@ -191,7 +191,7 @@
         };
         inp.onblur=()=>{
           dropdown.style.display='none';
-          if (window.LayerManager) window.LayerManager.close(dropdown);
+          if (window.LayerManager) window.LayerManager.close(dropdown, { restoreFocus: false });
           clearBtn.style.display='none';
         };
         clearBtn.onmousedown=e=>{

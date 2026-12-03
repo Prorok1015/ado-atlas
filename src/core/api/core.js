@@ -139,12 +139,14 @@ async function getConfig() {
 }
 async function setConfig(patch) {
   teamRosterCache = null;
+  identityPickerDenied = false;
   globalFieldsCache = null;
   populatePromise = null;
   await chrome.storage.local.set(patch);
 }
 async function clearConfig() {
   teamRosterCache = null;
+  identityPickerDenied = false;
   globalFieldsCache = null;
   populatePromise = null;
   await chrome.storage.local.remove(STORE_KEYS);

@@ -541,6 +541,10 @@ async function getAssignees() {
 // piece needed to render a real ADO mention anchor (data-vss-mention) that
 // triggers a notification. Falls back to filtering the cached team roster when
 // the endpoint is unavailable (PAT scope too narrow, or 404 on some tenants).
+// Set once the org refuses IdentityPicker (token scope): asking again on every keystroke
+// only fills the console with 401s, and the team roster fallback is already in use.
+let identityPickerDenied = false;
+
 async function searchIdentities(q, limit) {
   q = (q || "").trim();
   limit = Math.min(Math.max(limit | 0 || 8, 1), 25);
@@ -557,7 +561,7 @@ async function searchIdentities(q, limit) {
     (r.id && r.id.toLowerCase() === lq)
   );
   
-  if (localMatches.length > 0) {
+  if (localMatches.length > 0 || identityPickerDenied) {
     return localMatches.slice(0, limit);
   }
   
@@ -584,7 +588,9 @@ async function searchIdentities(q, limit) {
       }
     }
     if (out.length) return out.slice(0, limit);
-  } catch (_) { /* fall through to local matches */ }
+  } catch (e) {
+    if (e && (e.status === 401 || e.status === 403 || /HTTP 40[13]/.test(e.message || ''))) identityPickerDenied = true;
+  }
   
   return localMatches.slice(0, limit);
 }
