@@ -35,7 +35,7 @@
       required: false, probe: true,
       scope: "Identity · Read", scopeKey: "caps.scope.identity",
       label: "Organization-wide people search", labelKey: "caps.identitySearch.label",
-      why: "without it, @mentions only suggest people from your project's teams.", whyKey: "caps.identitySearch.why",
+      why: "without it, @mentions and the Assigned picker only suggest people from your project's teams.", whyKey: "caps.identitySearch.why",
     },
   };
 

@@ -1387,6 +1387,36 @@ test("jwtClaims: malformed input → null", () => {
     assert.strictEqual(lib.jwtClaims(t), null, String(t));
 });
 
+// ---------- Assigned picker: org-wide people (mergeOrgPeople / assignedToValue) ----------
+test("mergeOrgPeople: roster people are not repeated, matched by name or email", () => {
+  const roster = ["Me Myself", { displayName: "Ann Lee", mail: "ann@x.com" }];
+  const org = [
+    { displayName: "ANN LEE", mail: "other@x.com" },
+    { displayName: "Ann L.", mail: "Ann@X.com" },
+    { displayName: "Bob Ray", mail: "bob@x.com" },
+  ];
+  assert.deepStrictEqual(lib.mergeOrgPeople(roster, org), [{ displayName: "Bob Ray", mail: "bob@x.com" }]);
+});
+test("mergeOrgPeople: drops groups, collapses org duplicates, keeps API order, honours the limit", () => {
+  const org = [
+    { displayName: "Zed", mail: "z@x.com" },
+    { displayName: "[Proj]\\Team", isGroup: true },
+    { displayName: "Amy", mail: "a@x.com" },
+    { displayName: "Zed (alt)", mail: "Z@x.com" },
+    { displayName: "Cy", mail: "" },
+    { displayName: "Dee", mail: "d@x.com" },
+  ];
+  assert.deepStrictEqual(lib.mergeOrgPeople([], org).map(p => p.displayName), ["Zed", "Amy", "Cy", "Dee"]);
+  assert.deepStrictEqual(lib.mergeOrgPeople([], org, 2).map(p => p.displayName), ["Zed", "Amy"]);
+  assert.deepStrictEqual(lib.mergeOrgPeople(null, null), []);
+});
+test("assignedToValue: distinct display name form when an email is known, bare name otherwise", () => {
+  assert.strictEqual(lib.assignedToValue("Jamal Hartnett", "fabrikamfiber4@hotmail.com"), "Jamal Hartnett<fabrikamfiber4@hotmail.com>");
+  assert.strictEqual(lib.assignedToValue("Jamal Hartnett", ""), "Jamal Hartnett");
+  assert.strictEqual(lib.assignedToValue("Jamal Hartnett", "FABRIKAM\\jamal"), "Jamal Hartnett");
+  assert.strictEqual(lib.assignedToValue("", "a@b.c"), "");
+});
+
 (async () => {
   for (const { name, fn } of queued) {
     try { await fn(); pass++; console.log("  ok   " + name); }

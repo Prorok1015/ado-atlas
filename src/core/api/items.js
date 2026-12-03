@@ -296,6 +296,7 @@ async function updateItemNow(wid, body, expectedRev) {
     const u = await me();
     if (u) fields.assigned = u;
   }
+  if (fields.assigned) fields.assigned = assigneeValue(fields.assigned);
   if ("priority" in body) fields.priority = body.priority;
   if ("storypoints" in body) {
     const v = body.storypoints;
@@ -564,7 +565,7 @@ async function history(wid, options) {
 async function createItem({ type, title, parent, assigned, priority, iteration, area, steps, testedBy }) {
   if (!type || !title) throw new Error("type and title required");
   const fields = {};
-  if (assigned) fields.assigned = (assigned === "me" ? (await me()) || assigned : assigned);
+  if (assigned) fields.assigned = assigneeValue(assigned === "me" ? (await me()) || assigned : assigned);
   if (priority) {
     const n = parseInt(priority, 10);
     if (Number.isFinite(n)) fields.priority = n;

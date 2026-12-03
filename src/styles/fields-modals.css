@@ -46,6 +46,8 @@
 .ppick .psearch{width:100%;box-sizing:border-box;border:0;border-bottom:1px solid var(--line);border-radius:0;background:transparent;color:var(--txt);padding:0.615rem 0.769rem;margin:0;outline:none}
 .ppick .presults{max-height:11.538rem;overflow:auto}   /* ~5 rows; JS refines to exactly 5 */
 .ppick .prow{padding:0.462rem 0.769rem;font-size:0.923rem;white-space:nowrap}
+.ppick .psep{padding:0.385rem 0.769rem 0.231rem;border-top:1px solid var(--line);color:var(--muted);font-size:0.769rem;text-transform:uppercase;letter-spacing:.04em;cursor:default}
+.ppick .prow .pmail{margin-left:auto;font-size:0.808rem;overflow:hidden;text-overflow:ellipsis}
 .ppick .prow .pkind{width:auto;max-width:5.692rem;overflow:hidden;text-overflow:ellipsis}
 
 /* ---- setup modal (first-run / "Settings" gear) ---- */

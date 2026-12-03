@@ -567,28 +567,8 @@ async function searchIdentities(q, limit) {
     return localMatches.slice(0, limit);
   }
   
-  const o = await orgUrl();
   try {
-    const body = {
-      query: q,
-      identityTypes: ["user", "group"],
-      operationScopes: ["ims", "source"],
-      options: { MinResults: 1, MaxResults: limit },
-      properties: ["DisplayName", "Mail", "SubjectDescriptor", "Account"],
-    };
-    const r = await req("POST", `${o}/_apis/IdentityPicker/Identities?api-version=7.1-preview.1`, body, undefined, { suppress401Event: true });
-    const out = [];
-    for (const set of (r.results || [])) {
-      for (const id of (set.identities || [])) {
-        out.push({
-          displayName: id.displayName || "",
-          mail: id.mail || "",
-          descriptor: id.subjectDescriptor || "",
-          isGroup: (id.entityType || "").toLowerCase() === "group",
-          id: id.entityId || id.localId || ""
-        });
-      }
-    }
+    const out = await identityPicker(q, limit, ["user", "group"]);
     if (out.length) return out.slice(0, limit);
   } catch (_) { /* req() records a scope denial; the roster matches below are the fallback */ }
   
@@ -619,6 +599,65 @@ async function probeCapabilities(org, project, options) {
     }, undefined, opts)),
   ]);
   return { workItems, projectTeam, identitySearch };
+}
+
+async function identityPicker(q, limit, identityTypes) {
+  const o = await orgUrl();
+  const body = {
+    query: q,
+    identityTypes,
+    operationScopes: ["ims", "source"],
+    options: { MinResults: 1, MaxResults: limit },
+    properties: ["DisplayName", "Mail", "SignInAddress", "SubjectDescriptor", "Account"],
+  };
+  const r = await req("POST", `${o}/_apis/IdentityPicker/Identities?api-version=7.1-preview.1`, body, undefined, { suppress401Event: true });
+  const out = [];
+  for (const set of (r.results || [])) {
+    for (const id of (set.identities || [])) {
+      out.push({
+        displayName: id.displayName || "",
+        mail: id.mail || id.signInAddress || "",
+        descriptor: id.subjectDescriptor || "",
+        isGroup: (id.entityType || "").toLowerCase() === "group",
+        id: id.entityId || id.localId || ""
+      });
+    }
+  }
+  return out;
+}
+
+// Assigned picker: org users beyond the roster. null = not searchable (token lacks
+// Identity · Read), so the picker skips the call instead of collecting 401s per keystroke.
+async function searchOrgUsers(q, limit) {
+  q = (q || "").trim();
+  if (q.length < 2 || identityPickerDenied()) return null;
+  try {
+    return (await identityPicker(q, Math.min(Math.max(limit | 0 || 8, 1), 25), ["user"])).filter(p => !p.isGroup);
+  } catch (e) {
+    if (e && e.capability === "identitySearch") return null;
+    throw e;
+  }
+}
+
+async function rosterPeople() {
+  return getTeamRoster();
+}
+
+// Email per display name for System.AssignedTo writes. The roster seeds it; a pick from the
+// org search overrides it, which also settles two people sharing one display name.
+const pickedAssignees = new Map();
+function rememberAssignee(displayName, mail) {
+  if (displayName) pickedAssignees.set(String(displayName).toLowerCase(), mail || "");
+}
+function assigneeValue(name) {
+  if (!name || typeof name !== "string") return name;
+  const k = name.toLowerCase();
+  let mail = pickedAssignees.get(k);
+  if (mail === undefined && teamRosterCache) {
+    const hit = teamRosterCache.find(r => r.displayName.toLowerCase() === k);
+    mail = hit ? hit.mail : "";
+  }
+  return AdoLib.assignedToValue(name, mail);
 }
 
 // Distinct tags seen on recent items (no dedicated tag endpoint exists for a

@@ -15,14 +15,19 @@
 
 
   // --- Frontend/Validation Utility ---
+  // Macro values are emitted into WIQL verbatim, so only the bare macro with an optional
+  // day offset counts; anything longer (e.g. "@today OR …", possibly from an AI model) is a literal.
+  const SAFE_MACRO = /^@(today|currentiteration|project|me|empty)(\s*[+-]\s*\d{1,4})?$/i;
+
   // Exposed for UI components to pre-validate input
   function validateToken(token, field, filterFields) {
     if (!token || typeof token !== 'string') return false;
     
     // Macro validation
     if (token.startsWith('@')) {
+      if (!SAFE_MACRO.test(token.trim())) return false;
       const macros = getSupportedMacros(field, filterFields);
-      const match = macros.find(m => token.toLowerCase().startsWith(m));
+      const match = macros.find(m => token.trim().toLowerCase().startsWith(m));
       return !!match;
     }
 
@@ -122,11 +127,11 @@
           if (v === '""' || v === "''" || v === '@empty') return { type: 'macro', name: 'EMPTY' };
           if (isIdentity && (v === 'me' || v === '@me')) return { type: 'macro', name: 'ME' };
           
-          if (typeof v === 'string' && v.startsWith('@')) {
-             const m = v.toLowerCase();
-             if (m.startsWith('@today')) return { type: 'macro', name: 'TODAY', raw: v };
-             if (m.startsWith('@currentiteration')) return { type: 'macro', name: 'CURRENTITERATION', raw: v };
-             if (m.startsWith('@project')) return { type: 'macro', name: 'PROJECT', raw: v };
+          if (typeof v === 'string' && SAFE_MACRO.test(v.trim())) {
+             const m = v.trim().toLowerCase();
+             if (m.startsWith('@today')) return { type: 'macro', name: 'TODAY', raw: v.trim() };
+             if (m.startsWith('@currentiteration')) return { type: 'macro', name: 'CURRENTITERATION', raw: v.trim() };
+             if (m.startsWith('@project')) return { type: 'macro', name: 'PROJECT', raw: v.trim() };
           }
           return { type: 'literal', value: v };
         });

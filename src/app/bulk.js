@@ -338,6 +338,7 @@ async function bulkApply(field,val){
         
         let valStr = val;
         if (field === 'priority') valStr = val ? Number(val) : null;
+        if (field === 'assigned' && valStr) valStr = api.assigneeValue(valStr);
         if (valStr === '' || valStr == null) {
           itemOpsList.push({ op: 'remove', path });
         } else {

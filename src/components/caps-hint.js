@@ -24,10 +24,8 @@
       { id: 'people.projectTeam', cap: 'projectTeam', key: 'caps.hint.recentOnly', text: 'Showing recent assignees only — your token can’t read the project’s teams.' },
       { id: 'people.identity', cap: 'identitySearch', key: 'caps.hint.teamOnly', text: 'Showing team members only — your token can’t search the whole organization.' },
     ],
-    assignee: [
-      { id: 'people.projectTeam', cap: 'projectTeam', key: 'caps.hint.recentOnly', text: 'Showing recent assignees only — your token can’t read the project’s teams.' },
-    ],
   };
+  HINTS.assignee = HINTS.people;
 
   function pick(where) {
     const caps = global.AdoCaps;

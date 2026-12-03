@@ -28,6 +28,8 @@
   item, updateItem, comment, comments, updateComment, deleteComment, addCommentReaction, removeCommentReaction, commentReactionUsers, history, createItem, deleteItem, setParent,
   // attachments + identities (description editor: upload / link / delete / @-mention)
   uploadAttachment, addAttachmentLink, removeAttachmentLink, fetchAttachmentBlob, searchIdentities,
+  // Assigned picker: org-wide user search + the System.AssignedTo value form
+  searchOrgUsers, rosterPeople, rememberAssignee, assigneeValue,
   // time
   times, timeline,
   // utils

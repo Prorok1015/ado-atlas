@@ -37,7 +37,8 @@ async function batchFetch(ids, fields, signal) {
 // Generic list (mirrors AdoClient.list). Returns an array of nodeOf() shapes.
 async function list({ wtype, parent, text, order, filters, signal } = {}) {
   const where = ["[System.TeamProject] = @project"];
-  for (const c of buildClauses(filters || {})) where.push(c);
+  // Bracketed so an OR inside one clause can never widen the project scope.
+  for (const c of buildClauses(filters || {})) where.push(`(${c})`);
   if (filters && filters.followed && filters.followed.in && filters.followed.in.includes('yes')) {
     const { org, project } = await getConfig();
     let followedItems = {};

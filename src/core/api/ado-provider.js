@@ -76,7 +76,10 @@
       const lit = (vNode) => {
         if (vNode.type === 'macro') {
           if (vNode.name === 'ME') return "@me";
-          return vNode.raw;
+          const raw = String(vNode.raw || '').trim();
+          // Second line of defence: a macro that isn't a bare macro (+/- days) is quoted as text.
+          if (/^@(today|currentiteration|project)(\s*[+-]\s*\d{1,4})?$/i.test(raw)) return raw;
+          vNode = { type: 'literal', value: raw };
         }
         
         const v = vNode.value;
