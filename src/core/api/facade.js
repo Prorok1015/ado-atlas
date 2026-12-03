@@ -9,7 +9,7 @@
   // auth (Microsoft Entra ID OAuth)
   oauthSignIn, signOut, oauthRedirectUri, getAccessToken, isOAuthExpiredError, oauthErrorMessage,
   // setup picker (org / project discovery)
-  orgs, projects,
+  orgs, projects, patUser,
   // primitives
   // primitives
   me, iterations, areas, states, workItemTypes, getWorkItemTypeFields, getDescriptionFieldForType, createSprint, updateSprintDates, assignees: getAssignees, tags, browserUrl,

@@ -46,15 +46,46 @@
 /* ---- setup modal (first-run / "Settings" gear) ---- */
 #setup-overlay{position:fixed;inset:0;background:rgba(8,11,15,0.85);z-index:10000;display:none;align-items:center;justify-content:center}
 #setup-overlay.show{display:flex}
-#setup-box{background:var(--panel);border:1px solid var(--line);border-radius:0.769rem;padding:1.692rem;width:36.923rem;max-width:92vw;color:var(--txt)}
+/* State colours: separate light values because the dark ones fall under 4.5:1 on white/Paper. */
+#setup-box{--setup-ok:#56d364;--setup-err:#e06c75;background:var(--panel);border:1px solid var(--line);border-radius:0.769rem;padding:1.692rem;width:36.923rem;max-width:92vw;max-height:calc(100vh - 2rem);overflow-y:auto;color:var(--txt)}
+body.light #setup-box{--setup-ok:#1a7f37;--setup-err:#cf222e}
 #setup-box h1{font-size:1.231rem;margin:0 0 0.615rem}
+#setup-box h2{font-size:1.538rem;font-weight:700;margin:0 0 0.615rem}
 #setup-box p{color:var(--muted);font-size:0.923rem;line-height:1.5;margin:0.462rem 0 1.077rem}
 #setup-box p a{color:var(--accent)}
 #setup-box label{margin-top:0.615rem}
 #setup-box input{margin-bottom:0.308rem}
 #setup-actions{display:flex;gap:0.615rem;margin-top:1.077rem}
 #setup-actions .btn{flex:1;padding:0.538rem 0.923rem;font-size:1rem}
-#setup-err{color:#e06c75;font-size:0.923rem;min-height:1.231rem;margin-top:0.462rem}
+#setup-err{color:var(--setup-err);font-size:0.923rem;min-height:1.231rem;margin-top:0.462rem}
+#setup-err:empty{min-height:0}
+#setup-box p.setup-sub{margin:0 0 0.308rem}
+#setup-box input[type=text],#setup-box input[type=password],#setup-box select{height:2.154rem}
+#setup-box input[aria-invalid=true],#setup-box select[aria-invalid=true]{border-color:var(--setup-err)}
+.setup-hint{font-size:0.885rem;color:var(--muted);margin-top:0.308rem;line-height:1.7}
+.setup-hint:empty{display:none}
+.setup-hint.ok{color:var(--setup-ok)}
+.setup-hint.err{color:var(--setup-err)}
+.setup-hint b{color:var(--txt);font-weight:600}
+.setup-chip{display:inline-block;margin-left:0.308rem;line-height:1.4;font-size:0.846rem;padding:0.077rem 0.538rem;border-radius:999px;background:var(--panel2);border:1px solid var(--line);color:var(--txt)}
+.setup-label-row{display:flex;justify-content:space-between;align-items:baseline;gap:0.615rem}
+.setup-label-row a{font-size:0.923rem;color:var(--accent);text-decoration:none;white-space:nowrap}
+.setup-label-row a:hover{text-decoration:underline}
+#auth-mode{margin-top:0.308rem}
+.setup-more{margin-top:0.923rem}
+.setup-more>summary{cursor:pointer;color:var(--muted);font-size:0.923rem;user-select:none}
+.setup-more[open]>summary{margin-bottom:0.308rem}
+#setup-box p.setup-note{margin:0.769rem 0 0}
+#setup-box p.setup-note-tight{margin-top:0.308rem}
+.setup-signed{display:flex;align-items:center;gap:0.615rem;margin-top:0.923rem}
+.setup-signed .setup-hint{margin:0;flex-grow:1}
+#setup-box p.setup-foot{font-size:0.923rem;margin:0.923rem 0 0}
+#setup-box p.setup-foot+p.setup-foot{margin-top:0.231rem}
+/* Microsoft sign-in button: brand guidelines fix these colours per light/dark surface. */
+.ms-signin{display:flex;align-items:center;justify-content:center;gap:0.923rem;width:100%;height:3.154rem;margin-top:0.923rem;border-radius:4px;font-family:"Segoe UI",-apple-system,Roboto,sans-serif;font-size:1.154rem;font-weight:600;cursor:pointer;background:#2f2f2f;color:#fff;border:1px solid #2f2f2f}
+body.light .ms-signin{background:#fff;color:#5e5e5e;border-color:#8c8c8c}
+.ms-signin:disabled{opacity:.6;cursor:default}
+.ms-signin ui-icon{width:20px;height:20px}
 
 /* New-work-item modal (shares the setup-modal look) */
 #newitem-overlay{position:fixed;inset:0;background:rgba(8,11,15,0.85);z-index:10000;display:none;align-items:center;justify-content:center}
@@ -216,10 +247,6 @@
   right: 1.077rem;
   border: 0.385rem solid transparent;
   border-top-color: #e0524d;
-}
-.setup-org-error::after {
-  right: auto;
-  left: 1.077rem;
 }
 @keyframes confirmPop {
   from { opacity: 0; transform: scale(0.96); }

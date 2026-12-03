@@ -1,32 +1,330 @@
 // Setup / connection flow: the setup modal (replaces the old /setup page), the
-// org/project picker that runs after a PAT is pasted, and the PAT-expiry
-// countdown badges. Phase-1 feature module of the App.* refactor
-// (REFACTORING_PLAN.md): IIFE publishing App.setup; internal helpers stay
-// private. Security-sensitive (OAuth + PAT) — logic is a verbatim, behavior-
-// preserving move from app.js.
+// Azure DevOps connect pane (project link → token check or Microsoft sign-in →
+// project picker), and the PAT-expiry countdown badges. IIFE publishing App.setup;
+// internal helpers stay private. Security-sensitive (OAuth + PAT).
 //
-// Reads bare globals at call time (still declared in app.js / lib.js, loaded
-// after this module): $, api, currentUser, projectName, htmlEsc, AdoLib, App.state.cur,
+// Reads bare globals at call time (declared in app.js / lib.js, loaded after this
+// module): $, api, currentUser, projectName, htmlEsc, AdoLib, App.state.cur,
 // dirty, setStatus, initialBoot, syncSetupExpiryPicker, window.LayerManager.
 //
-// Two module-local state vars used by the boot wiring in app.js (setupAuthMode,
-// patAutoTimer) intentionally STAY in app.js as bare globals; setAuthPane() and
-// the picker functions read/write them as bare globals at call time.
-//
-// Already-extracted siblings are namespaced where called (none in this section).
+// Nothing is written to storage until Connect: the token is checked with an explicit
+// Authorization header (api.patUser / api.projects(org, {auth})), so cancelling — or
+// a bad token — never leaves a config that boot would treat as connected.
 // Loads before app.js.
 (function (App) {
   'use strict';
 
-  /* ---------- setup modal (replaces /setup page) ---------- */
-  // setupAuthMode (which auth pane is active) stays a bare global in app.js —
-  // the boot wiring reads it directly.
-  function setAuthPane(mode){
-    setupAuthMode=(mode==='oauth')?'oauth':'pat';
-    $('auth-pat').style.display=setupAuthMode==='pat'?'block':'none';
-    $('auth-oauth').style.display=setupAuthMode==='oauth'?'block':'none';
-    $('auth-mode').querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.am===setupAuthMode));
+  const t = (key, fallback, params) => window.i18n.t(key, fallback, params);
+  const bold = s => '<b>' + htmlEsc(s) + '</b>';
+
+  let setupAuthMode = 'pat';
+  // Async results are dropped when a newer request (seq) has started — the user kept typing.
+  const conn = {
+    loc: null,
+    locErr: '',
+    locShowInvalid: false,
+    locTimer: null,
+    pat: { state: 'idle', user: '', org: '', seq: 0, timer: null },
+    oauth: { signedIn: false, account: '', orgs: null, seq: 0 },
+    projSeq: 0,
+  };
+
+  function shown(id) { return $(id).style.display !== 'none'; }
+  function show(id, on) { $(id).style.display = on ? '' : 'none'; }
+  function setHint(id, cls, html) {
+    const el = $(id);
+    el.className = 'setup-hint' + (cls ? ' ' + cls : '');
+    el.innerHTML = html || '';
   }
+  function setInvalid(id, bad) {
+    if (bad) $(id).setAttribute('aria-invalid', 'true');
+    else $(id).removeAttribute('aria-invalid');
+  }
+
+  // Setup must never sit on "Checking…" forever: a blocked host can hold a request open indefinitely.
+  async function timed(fn, ms = 15000) {
+    const ac = new AbortController();
+    const timer = setTimeout(() => ac.abort(), ms);
+    try { return await fn(ac.signal); } finally { clearTimeout(timer); }
+  }
+
+  function locOrg() { return conn.loc ? conn.loc.org : ''; }
+  function selectedOrg() {
+    return setupAuthMode === 'oauth' && shown('setup-org-block') ? $('setup-org').value : locOrg();
+  }
+  function selectedProject() {
+    if (!shown('setup-project-block')) return '';
+    return (shown('setup-project') ? $('setup-project').value : $('setup-project-sel').value).trim();
+  }
+  function authReady() {
+    return setupAuthMode === 'pat' ? conn.pat.state === 'ok' && conn.pat.org === locOrg() : conn.oauth.signedIn;
+  }
+  function updateConnect() {
+    if (setupProviderMode !== 'ado') { $('setup-save').disabled = false; show('setup-save', true); return; }
+    // The Microsoft button is the call to action until there is an account to connect.
+    show('setup-save', setupAuthMode === 'pat' || conn.oauth.signedIn);
+    $('setup-save').disabled = !(authReady() && selectedOrg() && selectedProject());
+  }
+
+  function orgNotFoundText(org) {
+    return t('setup.loc.orgNotFound', 'Organization “{org}” wasn’t found. Check the spelling in the link.', { org });
+  }
+  function requestErrorText(e) {
+    if (e && e.status === 401) return t('setup.pat.err401', 'Azure DevOps rejected this token. It may have expired, or it was created without the Work Items scope.');
+    if (e && e.status === 403) return t('setup.pat.err403', 'This token is missing permissions. Create one with the Work Items (Read & write) and Project and Team (Read) scopes.');
+    if (e && e.status) return t('setup.err.http', 'Azure DevOps returned an error (HTTP {status}). Try again in a moment.', { status: e.status });
+    return t('setup.err.network', 'Couldn’t reach Azure DevOps. Check your connection and try again.');
+  }
+
+  /* ---------- project link / organization field ---------- */
+  function renderLocHint() {
+    const raw = $('setup-loc').value.trim();
+    const bad = !!conn.locErr || (!!raw && !conn.loc && conn.locShowInvalid);
+    setInvalid('setup-loc', bad);
+    if (conn.locErr) return setHint('setup-loc-hint', 'err', htmlEsc(conn.locErr));
+    if (!raw) {
+      if (setupAuthMode === 'oauth' && conn.oauth.orgs === 'failed') {
+        return setHint('setup-loc-hint', '', htmlEsc(t('setup.loc.orgsFailed', 'Couldn’t list your organizations — paste a link to your project instead.')));
+      }
+      return setHint('setup-loc-hint', '', htmlEsc(setupAuthMode === 'oauth'
+        ? t('setup.loc.optional', 'Optional here — you can pick it from a list after signing in.')
+        : t('setup.loc.hint', 'Copy it from the browser address bar while your project is open.')));
+    }
+    if (!conn.loc) {
+      return setHint('setup-loc-hint', bad ? 'err' : '', bad
+        ? htmlEsc(t('setup.loc.invalid', 'That isn’t an Azure DevOps link. Paste the address of your project, like https://dev.azure.com/your-org/your-project.'))
+        : '');
+    }
+    const { org, project } = conn.loc;
+    setHint('setup-loc-hint', 'ok', project && !shown('setup-project-block')
+      ? t('setup.loc.okProject', '✓ Organization {org} · project {project}', { org: bold(org), project: bold(project) })
+      : t('setup.loc.ok', '✓ Organization {org}', { org: bold(org) }));
+  }
+
+  function onLocInput() {
+    const prevOrg = locOrg();
+    conn.loc = AdoLib.parseAdoLocation($('setup-loc').value);
+    conn.locErr = '';
+    conn.locShowInvalid = false;
+    clearTimeout(conn.locTimer);
+    // Don't flag half-typed text; complain once the user pauses.
+    conn.locTimer = setTimeout(() => { conn.locShowInvalid = true; renderLocHint(); }, 800);
+    updatePatLink();
+    if (locOrg() !== prevOrg) {
+      if (setupAuthMode === 'pat') { resetProjects(); schedulePatCheck(500); }
+      else if (conn.oauth.signedIn && !shown('setup-org-block')) { resetProjects(); if (locOrg()) loadProjects(locOrg()); }
+    } else {
+      preselectProject();
+    }
+    renderLocHint();
+    updateConnect();
+  }
+
+  /* ---------- token pane ---------- */
+  function updatePatLink() {
+    const org = conn.locErr ? '' : locOrg();
+    const a = $('setup-pat-link');
+    a.href = org ? `https://dev.azure.com/${encodeURIComponent(org)}/_usersSettings/tokens` : 'https://dev.azure.com/_usersSettings/tokens';
+    a.textContent = org ? t('setup.pat.createIn', 'Create a token in {org} ↗', { org }) : t('setup.pat.create', 'Create a token ↗');
+    show('setup-pat-link', conn.pat.state !== 'ok');
+  }
+  function renderPatNeeds() {
+    setInvalid('setup-pat', false);
+    setHint('setup-pat-hint', '', htmlEsc(t('setup.pat.needs', 'Needs')) + ' '
+      + `<span class="setup-chip">${htmlEsc(t('setup.pat.scopeWork', 'Work Items · Read & write'))}</span>`
+      + `<span class="setup-chip">${htmlEsc(t('setup.pat.scopeProject', 'Project and Team · Read'))}</span>`);
+  }
+  function schedulePatCheck(delay) {
+    clearTimeout(conn.pat.timer);
+    conn.pat.seq++;
+    conn.pat.state = 'idle';
+    updatePatLink();
+    conn.pat.timer = setTimeout(checkPat, delay);
+  }
+  async function checkPat() {
+    const pat = $('setup-pat').value.trim();
+    const org = locOrg();
+    const my = ++conn.pat.seq;
+    conn.pat.state = 'idle';
+    resetProjects();
+    if (!pat || !org) { renderPatNeeds(); renderLocHint(); updatePatLink(); updateConnect(); return; }
+    conn.pat.state = 'checking';
+    setInvalid('setup-pat', false);
+    setHint('setup-pat-hint', '', htmlEsc(t('setup.checking', 'Checking…')));
+    updateConnect();
+    try {
+      const name = await timed(signal => api.patUser(org, pat, { signal }));
+      if (my !== conn.pat.seq) return;
+      Object.assign(conn.pat, { state: 'ok', user: name, org });
+      setHint('setup-pat-hint', 'ok', name
+        ? t('setup.pat.ok', '✓ Token works · signed in as {name}', { name: bold(name) })
+        : htmlEsc(t('setup.pat.okNoName', '✓ Token works')));
+      updatePatLink();
+      await loadProjects(org, 'Basic ' + btoa(':' + pat));
+    } catch (e) {
+      if (my !== conn.pat.seq) return;
+      conn.pat.state = 'err';
+      if (e.status === 404) {
+        conn.locErr = orgNotFoundText(org);
+        renderPatNeeds();
+      } else {
+        setInvalid('setup-pat', true);
+        setHint('setup-pat-hint', 'err', htmlEsc(requestErrorText(e)));
+      }
+      renderLocHint();
+      updatePatLink();
+      updateConnect();
+    }
+  }
+
+  /* ---------- organization / project pickers ---------- */
+  function resetProjects() {
+    conn.projSeq++;
+    show('setup-project-block', false);
+    $('setup-project-sel').innerHTML = '';
+    $('setup-project').value = '';
+    setHint('setup-project-hint', '', '');
+  }
+  function fillSelect(id, items) {
+    const sel = $(id);
+    sel.innerHTML = '';
+    for (const v of items) {
+      const o = document.createElement('option');
+      o.value = o.textContent = v;
+      sel.appendChild(o);
+    }
+  }
+  function pickOption(id, want) {
+    if (!want) return false;
+    const o = Array.from($(id).options).find(x => x.value.toLowerCase() === want.toLowerCase());
+    if (o) $(id).value = o.value;
+    return !!o;
+  }
+  function preselectProject() {
+    if (conn.loc && conn.loc.project && shown('setup-project-block') && !shown('setup-project')) pickOption('setup-project-sel', conn.loc.project);
+  }
+  // auth: an explicit header for a token that isn't saved yet; omitted for Microsoft sign-in.
+  async function loadProjects(org, auth) {
+    resetProjects();
+    const my = conn.projSeq;
+    try {
+      const list = await timed(signal => api.projects(org, { auth, signal, suppress401Event: true }));
+      if (my !== conn.projSeq) return;
+      if (!list.length) throw new Error('no projects');
+      fillSelect('setup-project-sel', list);
+      show('setup-project-sel', true);
+      show('setup-project', false);
+      preselectProject();
+      setHint('setup-project-hint', '', htmlEsc(list.length === 1
+        ? t('setup.project.countOne', '1 project in {org}', { org })
+        : t('setup.project.count', '{count} projects in {org}', { count: list.length, org })));
+    } catch (e) {
+      if (my !== conn.projSeq) return;
+      if (api.isOAuthExpiredError(e)) { setOauthSignedOut(); return; }
+      if (e.status === 404) { conn.locErr = orgNotFoundText(org); renderLocHint(); updatePatLink(); updateConnect(); return; }
+      // A narrowly scoped token may not list projects; typing the name still works.
+      show('setup-project-sel', false);
+      show('setup-project', true);
+      $('setup-project').value = (conn.loc && conn.loc.org.toLowerCase() === org.toLowerCase() && conn.loc.project) || '';
+      setHint('setup-project-hint', '', htmlEsc(t('setup.project.manual', 'Couldn’t list projects — type the project name.')));
+    }
+    show('setup-project-block', true);
+    renderLocHint();
+    updateConnect();
+  }
+  async function loadOrgs() {
+    const my = ++conn.oauth.seq;
+    fillSelect('setup-org', [t('common.loading', 'Loading…')]);
+    $('setup-org').disabled = true;
+    show('setup-org-block', true);
+    show('setup-loc-block', false);
+    try {
+      const list = await timed(signal => api.orgs({ signal, suppress401Event: true }), 10000);
+      if (my !== conn.oauth.seq) return;
+      if (!list.length) throw new Error('no organizations');
+      conn.oauth.orgs = list;
+      fillSelect('setup-org', list);
+      $('setup-org').disabled = false;
+      if (!pickOption('setup-org', locOrg())) $('setup-org').value = list[0];
+      show('setup-org-block', true);
+      show('setup-loc-block', false);
+      await loadProjects($('setup-org').value);
+    } catch (e) {
+      if (my !== conn.oauth.seq) return;
+      $('setup-org').disabled = false;
+      if (api.isOAuthExpiredError(e)) { setOauthSignedOut(); return; }
+      // Org listing lives on app.vssps.visualstudio.com, which some tenants block; the link field still works.
+      conn.oauth.orgs = 'failed';
+      show('setup-org-block', false);
+      show('setup-loc-block', true);
+      renderLocHint();
+      if (locOrg()) await loadProjects(locOrg());
+      else updateConnect();
+    }
+  }
+
+  /* ---------- auth tabs ---------- */
+  function setAuthPane(mode) {
+    setupAuthMode = mode === 'oauth' ? 'oauth' : 'pat';
+    const pat = setupAuthMode === 'pat';
+    show('auth-pat', pat);
+    show('auth-oauth', !pat);
+    show('setup-more', pat);
+    $('auth-mode').querySelectorAll('button').forEach(b => {
+      const on = b.dataset.am === setupAuthMode;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-selected', on ? 'true' : 'false');
+    });
+    conn.oauth.seq++;
+    resetProjects();
+    show('setup-org-block', false);
+    show('setup-loc-block', true);
+    conn.locErr = '';
+    renderOauthPane();
+    if (pat) {
+      renderPatNeeds();
+      checkPat();
+    } else if (conn.oauth.signedIn) {
+      loadOrgs();
+    }
+    renderLocHint();
+    updateConnect();
+  }
+  function renderOauthPane() {
+    const signed = conn.oauth.signedIn;
+    show('oauth-signin-block', !signed);
+    show('oauth-advanced', !signed);
+    $('oauth-signed').style.display = signed ? 'flex' : 'none';
+    $('oauth-signed-as').innerHTML = conn.oauth.account
+      ? '✓ ' + t('setup.oauth.signedInAs', 'Signed in as {name}', { name: bold(conn.oauth.account) })
+      : '✓ ' + htmlEsc(t('setup.oauth.signedIn', 'Signed in'));
+    $('setup-foot-text').textContent = setupAuthMode === 'pat'
+      ? t('setup.foot.token', 'Your token and work items stay on this device.')
+      : signed ? t('setup.oauth.dailyNote', 'You’ll be asked to sign in again about once a day.')
+        : t('setup.foot.oauth', 'Your sign-in and work items stay on this device.');
+  }
+  function setOauthSignedOut() {
+    conn.oauth.seq++;
+    Object.assign(conn.oauth, { signedIn: false, account: '', orgs: null });
+    resetProjects();
+    show('setup-org-block', false);
+    show('setup-loc-block', true);
+    renderOauthPane();
+    renderLocHint();
+    updateConnect();
+  }
+  async function markOauthSignedIn() {
+    const c = await api.getConfig();
+    const claims = AdoLib.jwtClaims(c.oauthAccess) || {};
+    Object.assign(conn.oauth, { signedIn: true, orgs: null, account: claims.upn || claims.unique_name || claims.email || currentUser || '' });
+    renderOauthPane();
+  }
+  async function oauthSignOut() {
+    try { await api.signOut(); }
+    catch (e) { $('setup-err').textContent = e.message; return; }
+    setOauthSignedOut();
+  }
+
   function oauthTenantValue(){   // resolve the tenant dropdown (preset name or the custom GUID)
     const m=$('oauth-tenant-mode').value;
     return m==='custom'?$('oauth-tenant-id').value.trim():m;
@@ -36,30 +334,54 @@
   }
   function hasDefaultAdoClientId(){ return !!(App.hasOAuthClientId && App.hasOAuthClientId('ado')); }
   function defaultAdoClientId(){ return hasDefaultAdoClientId()?App.OAUTH_CONFIG.ado.clientId:''; }
-  // With a shipped client ID the sign-in is one button; the own-app fields move under a
-  // collapsed "Use my own app registration". Without one, the fields are the only path.
-  function layoutOauthPane(){
-    const builtin=hasDefaultAdoClientId();
-    $('oauth-intro-builtin').style.display=builtin?'':'none';
-    $('oauth-intro-own').style.display=builtin?'none':'';
-    $('oauth-advanced-summary').style.display=builtin?'':'none';
-    if(builtin){$('oauth-advanced').open=false;$('oauth-advanced').before($('oauth-signin-block'));}
-    else{$('oauth-advanced').open=true;$('oauth-advanced').after($('oauth-signin-block'));}
-  }
-  async function doOauthSignIn(){
-    const own=!hasDefaultAdoClientId()||$('oauth-advanced').open;
-    const cid=own?$('oauth-client').value.trim():'',tenant=own?oauthTenantValue():'';
-    if(!cid&&!hasDefaultAdoClientId()){$('oauth-status').textContent=window.i18n.t('setup.oauth.enterClient', 'Enter the Application (client) ID first.');return;}
-    const btn=$('oauth-signin');btn.disabled=true;btn.textContent=window.i18n.t('setup.oauth.signingIn', 'Signing in…');$('setup-err').textContent='';$('oauth-status').textContent='';
-    try{
-      const name=await api.oauthSignIn(cid,tenant);
-      currentUser=name||'';
+  async function doOauthSignIn() {
+    // Without a shipped client ID the own-app fields are the only path, so they stay open.
+    const own = !hasDefaultAdoClientId() || $('oauth-advanced').open;
+    const cid = own ? $('oauth-client').value.trim() : '';
+    const tenant = own ? oauthTenantValue() : '';
+    if (!cid && !hasDefaultAdoClientId()) {
+      $('oauth-status').textContent = t('setup.oauth.enterClient', 'Enter the Application (client) ID first.');
+      return;
+    }
+    const btn = $('oauth-signin');
+    btn.disabled = true;
+    $('oauth-signin-label').textContent = t('setup.oauth.signingIn', 'Signing in…');
+    $('setup-err').textContent = '';
+    $('oauth-status').textContent = '';
+    try {
+      const name = await api.oauthSignIn(cid, tenant);
+      if (name) currentUser = name;
       hideOauthExpired();
-      $('oauth-status').innerHTML=name?('<ui-icon name="check"></ui-icon> ' + window.i18n.t('setup.oauth.signedInAs', 'Signed in as {name}', {name: htmlEsc(name)})):'<ui-icon name="check"></ui-icon> ' + window.i18n.t('setup.oauth.signedIn', 'Signed in');
-      await loadSetupOrgs();                // populate org/project from the signed-in account
-    }catch(e){
-      $('oauth-status').textContent=api.oauthErrorMessage(e);
-    }finally{ btn.disabled=false;btn.textContent=window.i18n.t('setup.oauth.signInWithMicrosoft', 'Sign in with Microsoft'); }
+      await markOauthSignedIn();
+      if (setupAuthMode === 'oauth') await loadOrgs();
+    } catch (e) {
+      $('oauth-status').textContent = api.oauthErrorMessage(e);
+    } finally {
+      btn.disabled = false;
+      $('oauth-signin-label').textContent = t('setup.oauth.signin', 'Sign in with Microsoft');
+    }
+  }
+
+  function wireAdoPane() {
+    $('setup-loc').addEventListener('input', onLocInput);
+    $('setup-loc').addEventListener('change', () => { conn.locShowInvalid = true; renderLocHint(); });
+    // A paste is a finished token; typing gets a pause first.
+    $('setup-pat').addEventListener('input', e => schedulePatCheck(e.inputType === 'insertFromPaste' ? 0 : 500));
+    $('setup-org').addEventListener('change', () => loadProjects($('setup-org').value));
+    $('setup-project-sel').addEventListener('change', updateConnect);
+    $('setup-project').addEventListener('input', updateConnect);
+    $('setup-expiry').addEventListener('change', updateSetupExpiryInfo);
+    $('setup-expiry').addEventListener('input', updateSetupExpiryInfo);
+    $('auth-mode').querySelectorAll('button').forEach(b => { b.onclick = () => setAuthPane(b.dataset.am); });
+    $('auth-oauth').addEventListener('click', e => {
+      if (!e.target.closest('[data-use-token]')) return;
+      e.preventDefault();
+      setAuthPane('pat');
+      $('setup-pat').focus();
+    });
+    $('oauth-signin').onclick = doOauthSignIn;
+    $('oauth-signout').onclick = oauthSignOut;
+    $('oauth-tenant-mode').onchange = updateTenantField;
   }
 
   /* ---------- expired Microsoft sign-in (non-blocking re-auth prompt) ---------- */
@@ -106,6 +428,7 @@
     if (bar) {
       bar.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.provider === setupProviderMode));
     }
+    updateConnect();
   }
 
   function setLinearAuthPane(mode) {
@@ -257,28 +580,35 @@
         }
       });
     }
-    $('setup-load-hint').innerHTML=window.i18n.t('setup.hintHtml', 'Paste a PAT, then fill in your Organization and Project (both are in your dev.azure.com/&lt;org&gt;/&lt;project&gt; URL). The project list fills in automatically once the org is set.');
     hideOauthExpired();
-    layoutOauthPane();
     try{$('oauth-redirect').value=api.oauthRedirectUri();}catch(e){$('oauth-redirect').value=window.i18n.t('setup.oauth.availableOnceLoaded', '(available once the extension is loaded)');}
-    const cfg=api.getConfig();   // promise — fill async
-    cfg.then(c=>{
-      $('setup-pat').value=c.pat||'';$('setup-org').value=c.org||'';$('setup-project').value=c.project||'';
+    clearTimeout(conn.pat.timer);
+    conn.pat.seq++;
+    conn.oauth.seq++;
+    resetProjects();
+    $('setup-save').disabled=true;
+    api.getConfig().then(c=>{
+      $('setup-loc').value=c.org?('https://dev.azure.com/'+encodeURIComponent(c.org)+(c.project?'/'+encodeURIComponent(c.project):'')):'';
+      conn.loc=AdoLib.parseAdoLocation($('setup-loc').value);
+      conn.locErr='';
+      conn.locShowInvalid=true;
+      updatePatLink();
+      $('setup-pat').value=c.pat||'';
       const expiry = c.patExpiry||'';
       $('setup-expiry').value=expiry;
       syncSetupExpiryPicker(expiry);
       updateSetupExpiryInfo();
       const ownCid=(c.oauthClientId&&c.oauthClientId!==defaultAdoClientId())?c.oauthClientId:'';
       $('oauth-client').value=ownCid;
-      const t=c.oauthTenant||'organizations';
-      if(t==='organizations'){$('oauth-tenant-mode').value='organizations';$('oauth-tenant-id').value='';}
-      else{$('oauth-tenant-mode').value='custom';$('oauth-tenant-id').value=t;}
+      const tn=c.oauthTenant||'organizations';
+      if(tn==='organizations'){$('oauth-tenant-mode').value='organizations';$('oauth-tenant-id').value='';}
+      else{$('oauth-tenant-mode').value='custom';$('oauth-tenant-id').value=tn;}
       updateTenantField();
-      if(hasDefaultAdoClientId())$('oauth-advanced').open=!!ownCid||t!=='organizations';
-      setAuthPane(c.authMode==='oauth'?'oauth':'pat');
-      $('oauth-status').innerHTML=(c.authMode==='oauth'&&c.oauthAccess)?(currentUser?('<ui-icon name="check"></ui-icon> '+window.i18n.t('setup.oauth.signedInAs', 'Signed in as {name}', {name: htmlEsc(currentUser)})):'<ui-icon name="check"></ui-icon> '+window.i18n.t('setup.oauth.signedIn', 'Signed in')):'';
-      const signedIn=(c.authMode==='oauth')?!!c.oauthAccess:!!c.pat;
-      if(c.org&&signedIn)loadSetupProjects();   // reopening settings: populate the project dropdown for the saved org
+      $('oauth-advanced').open=!hasDefaultAdoClientId()||!!ownCid||tn!=='organizations';
+      $('oauth-status').textContent='';
+      Object.assign(conn.oauth,{signedIn:false,account:'',orgs:null});
+      const signedIn=c.authMode==='oauth'&&!!(c.oauthAccess||c.oauthRefresh);
+      (signedIn?markOauthSignedIn():Promise.resolve()).then(()=>setAuthPane(c.authMode==='oauth'?'oauth':'pat'));
     });
     $('setup-err').textContent='';
     $('setup-cancel').style.display=cancellable?'inline-block':'none';
@@ -311,91 +641,6 @@
     if(n===null||n>3)return;
     setStatus(n<0?`<ui-icon name="alert-triangle"></ui-icon> ${window.i18n.t('setup.pat.expiredDaysAgo', 'PAT expired {n} day(s) ago — update it via settings', {n: -n})}`
                  :(n===0?`<ui-icon name="alert-triangle"></ui-icon> ${window.i18n.t('setup.pat.expiresToday', 'PAT expires today — update it via settings')}`:`<ui-icon name="alert-triangle"></ui-icon> ${window.i18n.t('setup.pat.expiresInDays', 'PAT expires in {n} day(s) — update it via settings', {n: n})}`),true);
-  }
-
-  /* ---------- setup picker: list the orgs / projects a PAT can access ----------
-     Lets the user CHOOSE an org/project after pasting a PAT instead of typing.
-     Both calls can legitimately fail for a narrowly-scoped PAT, so the inputs
-     stay free-text and we just fall back to manual entry on error. */
-  const SETUP_HINT = '';
-  // patAutoTimer (debounce for auto-loading org/project after a PAT is pasted)
-  // stays a bare global in app.js — the boot wiring sets/clears it directly.
-  let _loadingOrgs=false;
-  function fillDatalist(id,items){
-    const dl=$(id);if(!dl)return;
-    dl.innerHTML=(items||[]).map(v=>`<option value="${String(v).replace(/"/g,'&quot;')}"></option>`).join('');
-  }
-  async function loadSetupOrgs(){
-    if(setupAuthMode==='pat'&&!$('setup-pat').value.trim()){$('setup-err').textContent=window.i18n.t('setup.pastePatFirst', 'Paste a PAT first.');return;}
-    if(_loadingOrgs)return;_loadingOrgs=true;
-    const btn=$('setup-load');if(btn){btn.disabled=true;btn.textContent=window.i18n.t('common.loading', 'Loading…');}$('setup-err').textContent='';
-    try{
-      if(setupAuthMode==='pat')await api.setConfig({authMode:'pat',pat:$('setup-pat').value.trim()});   // persist so the API can authenticate
-      const list=await api.orgs();
-      fillDatalist('setup-orglist',list);
-      if(list.length){
-        $('setup-load-hint').textContent=window.i18n.t('setup.foundOrgs', 'Found {count} organization(s) — pick one, then choose a project.', {count: list.length});
-        if(!$('setup-org').value.trim()&&list.length===1)$('setup-org').value=list[0];   // single org → preselect
-        if($('setup-org').value.trim())await loadSetupProjects();
-      }else{
-        $('setup-load-hint').textContent=window.i18n.t('setup.noOrgs', 'No organizations returned for this PAT — type the org name manually.');
-      }
-    }catch(e){
-      $('setup-load-hint').textContent=window.i18n.t('setup.errListOrgs', 'Could not list organizations ({error}) — type the org and project manually.', {error: e.message});
-    }finally{
-      if(btn){btn.disabled=false;btn.textContent=window.i18n.t('common.load', 'Load');}_loadingOrgs=false;
-    }
-  }
-  async function loadSetupProjects(){
-    const org=$('setup-org').value.trim();
-    if(!org)return;
-    try{
-      const list=await api.projects(org);
-      fillDatalist('setup-projlist',list);
-      if(list.length&&!$('setup-project').value.trim())$('setup-project').value=list[0];   // prefill the first project if none chosen yet
-    }catch(e){
-      showSetupOrgError(window.i18n.t('setup.orgNotFound', 'Organization not found or PAT has no permissions.'));
-    }
-  }
-  function showSetupOrgError(message) {
-    const inputEl = $('setup-org');
-    if (!inputEl) return;
-    const overlay = $('setup-overlay');
-    if (!overlay) return;
-
-    const existing = document.querySelector('.setup-org-error');
-    if (existing) {
-      if (window.LayerManager) window.LayerManager.close(existing);
-      existing.remove();
-    }
-
-    const err = document.createElement('div');
-    err.className = 'setup-org-error emoji-row-error';
-    err.textContent = message;
-
-    overlay.appendChild(err);
-
-    const rRect = inputEl.getBoundingClientRect();
-    const oRect = overlay.getBoundingClientRect();
-
-    const top = rRect.top - oRect.top - 32;
-    const left = rRect.left - oRect.left + 10;
-
-    err.style.top = `${top}px`;
-    err.style.left = `${left}px`;
-    err.style.right = 'auto';
-
-    if (window.LayerManager) {
-      window.LayerManager.open(err, null, { isPopover: true });
-    }
-
-    setTimeout(() => {
-      err.style.opacity = '0';
-      setTimeout(() => {
-        if (window.LayerManager) window.LayerManager.close(err);
-        err.remove();
-      }, 200);
-    }, 4000);
   }
 
   /* ---------- PAT validity countdown ----------
@@ -535,33 +780,32 @@
     }
 
     // Azure DevOps Flow
+    const org=selectedOrg();
+    const project=selectedProject();
+    if(!org||!project||!authReady())return updateConnect();
     if(App.backend) App.backend.setActive('ado');
-    const org=$('setup-org').value.trim();
-    const project=$('setup-project').value.trim();
-    if(!org){$('setup-err').textContent=window.i18n.t('setup.errOrgRequired', 'Organization is required.');return;}
-    if(!project){$('setup-err').textContent=window.i18n.t('setup.errProjectRequired', 'Project is required.');return;}
-    if(setupAuthMode==='pat'&&!$('setup-pat').value.trim()){$('setup-err').textContent=window.i18n.t('setup.errPatRequired', 'PAT is required.');return;}
-    if(setupAuthMode==='oauth'){
-      const c=await api.getConfig();
-      if(!c.oauthAccess&&!c.oauthRefresh){$('setup-err').textContent=window.i18n.t('setup.errSignInFirst', 'Sign in with Microsoft first.');return;}
-    }
     const btn=$('setup-save');btn.disabled=true;btn.textContent=window.i18n.t('common.validating', 'Validating…');
     $('setup-err').textContent='';
     try{
-      // Persist first so api.me() picks up the new values; if it fails we surface a
-      // clear error and let the user fix things instead of leaving stale state.
-      if(setupAuthMode==='oauth')await api.setConfig({authMode:'oauth',org,project});
-      else await api.setConfig({authMode:'pat',pat:$('setup-pat').value.trim(),org,project,patExpiry:$('setup-expiry').value});
-      const name=await api.me();
-      if(!name)throw new Error('authentication failed (no display name returned)');
-      currentUser=name;projectName=project;
+      if(setupAuthMode==='oauth'){
+        await api.setConfig({authMode:'oauth',org,project});
+        const name=await api.me();
+        if(!name)throw new Error('authentication failed (no display name returned)');
+        currentUser=name;
+      }else{
+        // The token was already checked against this org, so saving can't strand a broken config.
+        await api.setConfig({authMode:'pat',pat:$('setup-pat').value.trim(),org,project,patExpiry:$('setup-expiry').value});
+        currentUser=conn.pat.user||currentUser;
+      }
+      projectName=project;
       updatePatBadge();
       hideSetup();
-      btn.disabled=false;btn.textContent=window.i18n.t('setup.saveAndConnect', 'Save & Connect');
+      btn.textContent=window.i18n.t('setup.connect', 'Connect');
       await initialBoot(/*postSetup*/true);
     }catch(e){
       $('setup-err').textContent=window.i18n.t('setup.connectionFailed', 'Connection failed: {error}', {error: e.message});
-      btn.disabled=false;btn.textContent=window.i18n.t('setup.saveAndConnect', 'Save & Connect');
+      btn.textContent=window.i18n.t('setup.connect', 'Connect');
+      updateConnect();
     }
   }
 
@@ -575,8 +819,7 @@
     hideSetup,
     handle401,
     warnIfPatExpiring,
-    loadSetupOrgs,
-    loadSetupProjects,
+    wireAdoPane,
     updateProjectBadge,
     updatePatBadge,
     updateSetupExpiryInfo,

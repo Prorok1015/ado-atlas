@@ -1300,6 +1300,57 @@ test("parseTestSteps: empty / missing / non-string input", () => {
   assert.deepStrictEqual(lib.parseTestSteps({}), []);
 });
 
+// ---- parseAdoLocation (setup: project link or org) ----
+const loc = lib.parseAdoLocation;
+test("parseAdoLocation: dev.azure.com org + project", () => {
+  assert.deepStrictEqual(loc("https://dev.azure.com/ado-atlas/ado-atlas-preview"), { org: "ado-atlas", project: "ado-atlas-preview" });
+});
+test("parseAdoLocation: trailing path, query and hash are ignored", () => {
+  assert.deepStrictEqual(loc("https://dev.azure.com/acme/Web/_workitems/edit/12?x=1#c"), { org: "acme", project: "Web" });
+  assert.deepStrictEqual(loc("https://dev.azure.com/acme/Web/_boards/board/t/Web%20Team/Stories/"), { org: "acme", project: "Web" });
+});
+test("parseAdoLocation: org-only links and org-level pages", () => {
+  assert.deepStrictEqual(loc("https://dev.azure.com/acme"), { org: "acme", project: null });
+  assert.deepStrictEqual(loc("https://dev.azure.com/acme/"), { org: "acme", project: null });
+  assert.deepStrictEqual(loc("https://dev.azure.com/acme/_usersSettings/tokens"), { org: "acme", project: null });
+});
+test("parseAdoLocation: http and scheme-less variants", () => {
+  assert.deepStrictEqual(loc("http://dev.azure.com/acme/Web"), { org: "acme", project: "Web" });
+  assert.deepStrictEqual(loc("dev.azure.com/acme/Web"), { org: "acme", project: "Web" });
+  assert.deepStrictEqual(loc("  DEV.AZURE.COM/acme  "), { org: "acme", project: null });
+});
+test("parseAdoLocation: URL-encoded project names are decoded", () => {
+  assert.deepStrictEqual(loc("https://dev.azure.com/acme/My%20Project/_backlogs"), { org: "acme", project: "My Project" });
+  assert.deepStrictEqual(loc("https://dev.azure.com/acme/R%26D"), { org: "acme", project: "R&D" });
+  assert.deepStrictEqual(loc("https://dev.azure.com/acme/bad%E0%A4"), { org: "acme", project: "bad%E0%A4" });
+});
+test("parseAdoLocation: legacy visualstudio.com hosts", () => {
+  assert.deepStrictEqual(loc("https://acme.visualstudio.com/Web/_workitems"), { org: "acme", project: "Web" });
+  assert.deepStrictEqual(loc("acme.visualstudio.com"), { org: "acme", project: null });
+  assert.deepStrictEqual(loc("https://acme.visualstudio.com/DefaultCollection/My%20Web"), { org: "acme", project: "My Web" });
+});
+test("parseAdoLocation: bare org name", () => {
+  assert.deepStrictEqual(loc("ado-atlas"), { org: "ado-atlas", project: null });
+  assert.deepStrictEqual(loc(" Contoso2 "), { org: "Contoso2", project: null });
+});
+test("parseAdoLocation: unrecognised input", () => {
+  for (const s of ["", "   ", null, undefined, "my org", "-acme", "https://github.com/acme/web", "https://dev.azure.com",
+                   "dev.azure.com/", "app.vssps.visualstudio.com", "https://evil.com/dev.azure.com/acme",
+                   "javascript:alert(1)", "ftp://dev.azure.com/acme", "https://dev.azure.com/ac me/x", "https://dev.azure.com.evil.com/acme"])
+    assert.strictEqual(loc(s), null, JSON.stringify(s));
+});
+
+// ---- jwtClaims (display-only decode of the Entra access token) ----
+test("jwtClaims: decodes a base64url payload incl. non-ASCII", () => {
+  const b64u = o => Buffer.from(JSON.stringify(o)).toString("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  const tok = "x." + b64u({ upn: "anna@contoso.com", name: "Änna Ø" }) + ".sig";
+  assert.deepStrictEqual(lib.jwtClaims(tok), { upn: "anna@contoso.com", name: "Änna Ø" });
+});
+test("jwtClaims: malformed input → null", () => {
+  for (const t of ["", null, "abc", "a.!!!.c", "a." + Buffer.from("[1]x").toString("base64") + ".c"])
+    assert.strictEqual(lib.jwtClaims(t), null, String(t));
+});
+
 (async () => {
   for (const { name, fn } of queued) {
     try { await fn(); pass++; console.log("  ok   " + name); }

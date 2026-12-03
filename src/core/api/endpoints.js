@@ -13,6 +13,15 @@ async function me() {
   }
 }
 
+// Setup: check a PAT against an org before anything is saved. Throws with e.status
+// (401 bad token, 403 scopes, 404 unknown org); returns the display name.
+async function patUser(org, pat, options) {
+  const res = await req("GET", `https://dev.azure.com/${encodeURIComponent(org)}/_apis/connectionData?api-version=7.1-preview`,
+    undefined, undefined, { ...options, auth: "Basic " + btoa(":" + pat), suppress401Event: true });
+  const u = res.authenticatedUser || {};
+  return u.customDisplayName || u.displayName || u.providerDisplayName || "";
+}
+
 async function iterations() {
   const proj = await projUrl();
   let root;
