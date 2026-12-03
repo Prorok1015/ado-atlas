@@ -109,7 +109,9 @@ const LayerManager = {
   },
 
   // Removes a layer and restores original z-indexes if any
-  close(element) {
+  // options.restoreFocus:false when closing from a blur handler: refocusing the element that
+  // just lost focus re-fires its focus handler and reopens the layer.
+  close(element, options = {}) {
     if (!element) return;
     const idx = this.stack.findIndex(l => l.element === element);
     if (idx !== -1) {
@@ -120,7 +122,7 @@ const LayerManager = {
       }
       layer.element.removeEventListener('keydown', layer.onKeyDown);
       this.recalculateZ();
-      if (layer.prevFocus && typeof layer.prevFocus.focus === 'function') {
+      if (options.restoreFocus !== false && layer.prevFocus && typeof layer.prevFocus.focus === 'function') {
         layer.prevFocus.focus();
       }
     }
