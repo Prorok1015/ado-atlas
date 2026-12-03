@@ -614,8 +614,9 @@ class MarkdownEditor {
     document.body.appendChild(b);
     if (typeof App !== 'undefined' && App.icons && typeof App.icons.init === 'function') App.icons.init(b);
     // The bubble is position:fixed; anything that moves the text under it makes it stale.
+    // Unrelated scrolls (and the focus-scroll right after a selection) leave it alone.
     const hide = () => MarkdownEditor._hideAiBubble();
-    window.addEventListener('scroll', hide, true);
+    window.addEventListener('scroll', () => { if (b.owner && b.owner._aiTextPos() !== b.textPos) hide(); }, true);
     window.addEventListener('resize', hide);
     document.addEventListener('mousedown', (e) => { if (!b.contains(e.target)) hide(); }, true);
     return b;
@@ -637,6 +638,7 @@ class MarkdownEditor {
     this.currentSelection = { x, y, start: s, end };
     const b = MarkdownEditor._aiBubbleEl();
     b.owner = this;
+    b.textPos = this._aiTextPos();
     b.title = MD_L('md.aiEdit', 'Edit with AI');
     const size = 24, m = 4;
     let top = y - 32;
@@ -644,6 +646,11 @@ class MarkdownEditor {
     b.style.left = `${Math.max(m, Math.min(window.innerWidth - size - m, x - size / 2))}px`;
     b.style.top = `${Math.max(m, Math.min(window.innerHeight - size - m, top))}px`;
     b.style.display = 'flex';
+  }
+
+  _aiTextPos() {
+    const ta = this.textarea, r = ta.getBoundingClientRect();
+    return `${Math.round(r.left)},${Math.round(r.top)},${ta.scrollTop},${ta.scrollLeft}`;
   }
 
   hideSelectionIndicator() {
