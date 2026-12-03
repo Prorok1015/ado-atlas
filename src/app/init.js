@@ -853,7 +853,7 @@ function wireEditorAndKeys(){
         if (el.id === 'theme-overlay') { e.preventDefault(); e.stopPropagation(); App.settings.closeThemePicker(); return; }
         if (el.id === 'setup-overlay') { e.preventDefault(); e.stopPropagation(); App.setup.hideSetup(); return; }
         if (el.id === 'confirm-overlay') { return; }
-        if (el.id === 'link-overlay') { return; }
+        if (el.id === 'link-overlay' || el.id === 'ai-consent-overlay') { return; }
         if (el.id === 'morepanel') { e.preventDefault(); e.stopPropagation(); closeMore(); return; }
         if (el.id === 'badgepanel') { e.preventDefault(); e.stopPropagation(); toggleBadgePanel(); return; }
         if (el.id === 's_mention') { e.preventDefault(); e.stopPropagation(); closeMention(); return; }

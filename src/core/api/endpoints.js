@@ -153,6 +153,20 @@ async function workItemTypes() {
     });
 }
 
+// Whether the project defines a work item type, hidden ones included (workItemTypes() drops
+// Microsoft.HiddenCategory, which holds "Test Case" in the stock processes).
+const witExistsCache = new Map();
+async function hasWorkItemType(name) {
+  const proj = await projUrl();
+  const key = proj + "|" + name;
+  if (!witExistsCache.has(key)) {
+    const p = req("GET", `${proj}/_apis/wit/workitemtypes/${encodeURIComponent(name)}?${API_VERSION}`)
+      .then(t => !!(t && t.name && !t.isDisabled), e => { if (/HTTP 404/.test(e.message || "")) return false; witExistsCache.delete(key); throw e; });
+    witExistsCache.set(key, p);
+  }
+  return witExistsCache.get(key);
+}
+
 // Caches fields of a specific work item type for a project.
 let witFieldsCache = {};
 let globalFieldsCache = null;

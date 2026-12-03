@@ -196,6 +196,19 @@
     return Math.round((exp - today) / 86400000);
   }
 
+  // ---- Timeline axis ----
+  // Item dates are bare "YYYY-MM-DD" parsed as UTC midnight; "today" must be the user's local
+  // calendar day expressed the same way, or it is a day off on either side of UTC midnight.
+  function localDayUtc(date) {
+    const d = date || new Date();
+    return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate());
+  }
+
+  // Continuous day-to-pixel mapping shared by bars, ticks and the today line, at every zoom.
+  function timelineX(t, r0, pxPerDay) {
+    return Math.round(((t - r0) / 86400000) * pxPerDay);
+  }
+
   // ---- Syntax Highlighting ----
   // Tokens: hl-keyword, hl-string, hl-comment, hl-num, hl-key,
   //         hl-func, hl-type, hl-tag, hl-attr, hl-op, hl-const
@@ -782,6 +795,25 @@
       }
     }
     return out.map(({ strings, ...s }) => s);
+  }
+
+  // Inverse of parseTestSteps for plain-text steps [{action, expected}]: the Microsoft.VSTS.TCM.Steps
+  // XML ADO writes itself (formatted HTML paragraphs, XML-escaped; ids start at 2 like ADO's own).
+  function buildTestStepsXml(steps) {
+    const xmlEsc = s => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    const para = t => {
+      const v = String(t == null ? "" : t).replace(/\r\n?/g, "\n").trim();
+      return v ? "<DIV><P>" + htmlEsc(v).replace(/\n/g, "<BR/>") + "</P></DIV>" : "";
+    };
+    let n = 1;
+    const body = (steps || []).filter(s => s && (String(s.action || "").trim() || String(s.expected || "").trim())).map(s => {
+      n++;
+      const expected = para(s.expected);
+      return `<step id="${n}" type="${expected ? "ValidateStep" : "ActionStep"}">`
+        + `<parameterizedString isformatted="true">${xmlEsc(para(s.action))}</parameterizedString>`
+        + `<parameterizedString isformatted="true">${xmlEsc(expected)}</parameterizedString><description/></step>`;
+    }).join("");
+    return `<steps id="0" last="${n}">${body}</steps>`;
   }
 
   // ---- OAuth (Microsoft Entra ID) URL/encoding helpers ----
@@ -1842,7 +1874,7 @@
     return titles;
   }
 
-  return { formatMessage, wiqlQuote, buildClauses, parseOperatorValue, htmlEsc, htmlUnesc, htmlToText, textToHtml, htmlToMarkdown, parseTestSteps, businessSeconds, patDaysLeft, mdToHtml, highlightCode,
+  return { formatMessage, wiqlQuote, buildClauses, parseOperatorValue, htmlEsc, htmlUnesc, htmlToText, textToHtml, htmlToMarkdown, parseTestSteps, buildTestStepsXml, businessSeconds, patDaysLeft, localDayUtc, timelineX, mdToHtml, highlightCode,
            highlightRegistry, langAliases, langMeta,
            base64UrlEncode, oauthAuthorizeUrl, oauthTokenBody, parseRedirectParams, jwtClaims, parseAdoLocation, timeExprToMath, evaluateMath,
            gidMake, gidNative, gidProvider, resolveBoardColumns, moveBoardColumn, generateBurndownData, calculateSprintVelocity, calculateTeamThroughput,

@@ -111,83 +111,59 @@ class MarkdownEditor {
       const ta = this.textarea;
       const s = ta.selectionStart;
       const end = ta.selectionEnd;
-      if (s !== end && (end - s) >= 1) {
-        const selectedText = ta.value.slice(s, end).trim();
-        if (selectedText) {
-          let x = 0;
-          let y = 0;
-          if (e && e.type === 'mouseup') {
-            x = e.clientX;
-            y = e.clientY;
-          } else {
-            // Keyboard selection fallback
-            const rect = ta.getBoundingClientRect();
-            x = rect.left + rect.width / 2;
-            y = rect.top + 20;
-          }
-          this.showSelectionIndicator(x, y, selectedText, s, end);
-          return;
+      if (e && e.type === 'keyup') {
+        // Modifier/Escape keyups (Ctrl+C, Shift…) don't change the selection: keep the bubble
+        // where the mouse put it, and keep it hidden after Escape.
+        if (e.key === 'Escape' || e.ctrlKey || e.metaKey) return;
+        if (this._aiSel && this._aiSel.start === s && this._aiSel.end === end) return;
+      }
+      this._aiSel = { start: s, end };
+      if (s !== end && ta.value.slice(s, end).trim()) {
+        let x, y;
+        if (e && e.type === 'mouseup') {
+          x = e.clientX;
+          y = e.clientY;
+        } else {
+          // Keyboard selection: the caret position isn't known, use the visible part of the textarea.
+          const rect = ta.getBoundingClientRect();
+          const top = Math.max(rect.top, 0);
+          x = rect.left + rect.width / 2;
+          y = Math.min(top + 40, rect.bottom, window.innerHeight - 8);
         }
+        this.showSelectionIndicator(x, y, s, end);
+        return;
       }
       this.hideSelectionIndicator();
     };
 
     this.textarea.addEventListener('mouseup', handleSelection);
     this.textarea.addEventListener('keyup', handleSelection);
-
-    // Hide indicator on blur to prevent ghosting, unless clicking indicator itself
-    this.textarea.addEventListener('blur', () => {
-      setTimeout(() => {
-        if (document.activeElement !== this.selectionIndicator) {
-          this.hideSelectionIndicator();
-        }
-      }, 150);
+    this.textarea.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && MarkdownEditor._aiBubbleVisible(this)) {
+        e.preventDefault();
+        e.stopPropagation();
+        this.hideSelectionIndicator();
+      }
     });
 
-    // Toolbar AI Button
+    this.textarea.addEventListener('blur', () => {
+      setTimeout(() => this.hideSelectionIndicator(), 150);
+    });
+
     const aiBtn = this.container.querySelector('#ai-fmt-btn');
     if (aiBtn) {
+      aiBtn.title = MD_L('md.aiEdit', 'Edit with AI') + (/Mac|iPhone|iPad/.test(navigator.platform || '') ? ' (⌘J)' : ' (Ctrl+J)');
       aiBtn.addEventListener('mousedown', (e) => {
         e.preventDefault();
       });
       aiBtn.onclick = (e) => {
         e.preventDefault();
         const ta = this.textarea;
-        const s = ta.selectionStart;
-        const end = ta.selectionEnd;
-        let selectedText = '';
-        let isWhole = false;
-        if (s !== end) {
-          selectedText = ta.value.slice(s, end);
-        } else {
-          selectedText = ta.value;
-          isWhole = true;
-        }
-
-        if (!selectedText.trim()) return;
-
-        // Position popover near the AI button itself
-        const rect = aiBtn.getBoundingClientRect();
-        const x = rect.left + rect.width / 2;
-        const y = rect.top + rect.height + 10;
-
-        if (window.AITextEditor) {
-          window.AITextEditor.open(selectedText, { x, y }, (newText) => {
-            if (newText && newText !== selectedText) {
-              if (isWhole) {
-                ta.value = newText;
-                ta.selectionStart = 0;
-                ta.selectionEnd = ta.value.length;
-              } else {
-                ta.value = ta.value.slice(0, s) + newText + ta.value.slice(end);
-                ta.selectionStart = s;
-                ta.selectionEnd = s + newText.length;
-              }
-              ta.focus();
-              this.fireChange();
-            }
-          });
-        }
+        // No selection: edit the whole text.
+        const s = ta.selectionStart !== ta.selectionEnd ? ta.selectionStart : 0;
+        const end = ta.selectionStart !== ta.selectionEnd ? ta.selectionEnd : ta.value.length;
+        this.hideSelectionIndicator();
+        this.openAiMenu(s, end, aiBtn.getBoundingClientRect());
       };
     }
 
@@ -228,6 +204,8 @@ class MarkdownEditor {
         else if (k === 'i') { e.preventDefault(); this.handleFormat('italic'); }
         else if (k === 'k') { e.preventDefault(); this.handleFormat('link'); }
         else if (e.key === '`') { e.preventDefault(); this.handleFormat('code'); }
+        // e.code so it works on non-Latin layouts; preventDefault also stops Chrome's Downloads shortcut.
+        else if (e.code === 'KeyJ' && !e.shiftKey && !e.altKey && window.AITextEditor) { e.preventDefault(); this.openAiMenuAtCaret(); }
       }
     });
 
@@ -382,6 +360,12 @@ class MarkdownEditor {
   }
 
   renderPreview() {
+    const empty = !this.textarea.value.trim() && typeof this.options.emptyAction === 'function' ? this.options.emptyAction() : null;
+    if (empty) {
+      this.previewDiv.innerHTML = `<div class="md-empty"><span>${htmlEsc(empty.text)}</span><button type="button" class="md-empty-btn"><ui-icon name="${htmlEsc(empty.icon || 'sparkles')}"></ui-icon>${htmlEsc(empty.label)}</button></div>`;
+      this.previewDiv.querySelector('.md-empty-btn').onclick = (e) => { e.preventDefault(); e.stopPropagation(); if (!this.textarea.disabled) empty.onClick(); };
+      return;
+    }
     let html = mdToHtml(this.textarea.value, descRenderOpts());
     // Replace src of ADO attachment URLs with a placeholder BEFORE setting innerHTML
     // to prevent the browser from firing unauthenticated requests (→ 401/500 redirect).
@@ -581,58 +565,133 @@ class MarkdownEditor {
     }
   }
 
-  showSelectionIndicator(x, y, selectedText, s, end) {
-    this.currentSelection = { x, y, text: selectedText, start: s, end: end };
+  openAiMenu(start, end, anchor) {
+    const ta = this.textarea;
+    if (!window.AITextEditor || ta.disabled || ta.readOnly) return;
+    window.AITextEditor.open({ editor: this, start, end, anchor });
+  }
 
-    if (!this.selectionIndicator) {
-      this.selectionIndicator = document.createElement('button');
-      this.selectionIndicator.type = 'button';
-      this.selectionIndicator.className = 'ai-selection-indicator';
-      this.selectionIndicator.innerHTML = '<ui-icon name="sparkles"></ui-icon>';
-      this.selectionIndicator.style.position = 'fixed';
-      this.selectionIndicator.style.zIndex = '20100';
-      this.selectionIndicator.style.display = 'none';
-      
-      this.selectionIndicator.addEventListener('mousedown', (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-      });
-      
-      this.selectionIndicator.addEventListener('click', (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        this.hideSelectionIndicator();
-        
-        const sel = this.currentSelection;
-        if (sel && window.AITextEditor) {
-          const ta = this.textarea;
-          window.AITextEditor.open(sel.text, { x: sel.x, y: sel.y + 10 }, (newText) => {
-            if (newText && newText !== sel.text) {
-              ta.value = ta.value.slice(0, sel.start) + newText + ta.value.slice(sel.end);
-              ta.selectionStart = sel.start;
-              ta.selectionEnd = sel.start + newText.length;
-              ta.focus();
-              this.fireChange();
-            }
-          });
-        }
-      });
+  // Ctrl/Cmd+J: the selection, or the whole text when nothing is selected (like the toolbar button).
+  openAiMenuAtCaret() {
+    const ta = this.textarea;
+    const sel = ta.selectionStart !== ta.selectionEnd;
+    const s = sel ? ta.selectionStart : 0;
+    const end = sel ? ta.selectionEnd : ta.value.length;
+    this.hideSelectionIndicator();
+    const r = ta.getBoundingClientRect();
+    const c = this._caretPoint(sel ? ta.selectionEnd : ta.selectionStart);
+    const y = Math.max(r.top, Math.min(r.bottom, c.y));
+    const x = Math.max(r.left, Math.min(r.right - 40, c.x));
+    this.openAiMenu(s, end, { left: x, right: x, top: y - c.h / 2, bottom: y + c.h / 2 });
+  }
 
-      document.body.appendChild(this.selectionIndicator);
-      if (typeof App !== 'undefined' && App.icons && typeof App.icons.init === 'function') {
-        App.icons.init(this.selectionIndicator);
-      }
+  // Viewport position of a character offset, measured with an off-screen mirror of the textarea.
+  _caretPoint(pos) {
+    const ta = this.textarea, cs = getComputedStyle(ta), m = document.createElement('div');
+    for (const p of ['fontFamily', 'fontSize', 'fontWeight', 'lineHeight', 'letterSpacing', 'paddingTop', 'paddingLeft', 'paddingRight', 'borderTopWidth', 'borderLeftWidth', 'borderRightWidth', 'boxSizing', 'tabSize']) m.style[p] = cs[p];
+    Object.assign(m.style, { position: 'fixed', visibility: 'hidden', whiteSpace: 'pre-wrap', overflowWrap: 'break-word', width: ta.offsetWidth + 'px', top: '0', left: '-9999px' });
+    m.textContent = ta.value.slice(0, pos);
+    const sp = document.createElement('span');
+    sp.textContent = '\u200b';
+    m.appendChild(sp);
+    document.body.appendChild(m);
+    const r = ta.getBoundingClientRect();
+    const pt = { x: r.left + sp.offsetLeft - ta.scrollLeft, y: r.top + sp.offsetTop - ta.scrollTop + sp.offsetHeight / 2, h: sp.offsetHeight || 16 };
+    m.remove();
+    return pt;
+  }
+
+  // Returns false when the range no longer holds `expected` (typed over meanwhile, or another item loaded).
+  replaceRange(start, end, expected, text) {
+    const ta = this.textarea;
+    if (!ta.isConnected || ta.disabled || ta.value.slice(start, end) !== expected) return false;
+    if (!this.isEditMode) this.togglePreview(false);
+    ta.focus();
+    ta.setSelectionRange(start, end);
+    // insertText keeps the change on the native undo stack (Ctrl+Z) and fires `input` itself.
+    if (!document.execCommand('insertText', false, text)) {
+      ta.setRangeText(text, start, end);
+      this.fireChange();
     }
+    ta.setSelectionRange(start, start + text.length);
+    this._aiSel = { start, end: start + text.length };
+    this.adjustHeight();
+    return true;
+  }
 
-    this.selectionIndicator.style.left = `${x - 12}px`;
-    this.selectionIndicator.style.top = `${y - 32}px`;
-    this.selectionIndicator.style.display = 'block';
+  // One bubble shared by every editor, so an editor that was re-rendered or closed can't leave
+  // its own bubble behind.
+  static _aiBubbleEl() {
+    let b = MarkdownEditor._aiBubble;
+    if (b) return b;
+    b = MarkdownEditor._aiBubble = document.createElement('button');
+    b.type = 'button';
+    b.className = 'ai-selection-indicator';
+    b.innerHTML = '<ui-icon name="sparkles"></ui-icon>';
+    b.style.zIndex = '20100';
+    b.style.display = 'none';
+    b.addEventListener('mousedown', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+    });
+    b.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const ed = b.owner, sel = ed && ed.currentSelection;
+      const r = b.getBoundingClientRect();
+      MarkdownEditor._hideAiBubble();
+      if (!sel || !ed.textarea.isConnected || !ed.textarea.offsetParent) return;
+      // Anchor spans the bubble and the selection line, so the menu opens right below the
+      // selected text (or flips above the bubble) instead of covering either.
+      ed.openAiMenu(sel.start, sel.end, { left: r.left, right: r.right, top: Math.min(r.top, sel.y - 10), bottom: Math.max(r.bottom, sel.y + 10) });
+    });
+    b.title = MD_L('md.aiEdit', 'Edit with AI');
+    b.setAttribute('aria-label', b.title);
+    document.body.appendChild(b);
+    if (typeof App !== 'undefined' && App.icons && typeof App.icons.init === 'function') App.icons.init(b);
+    // The bubble is position:fixed; anything that moves the text under it makes it stale.
+    // Unrelated scrolls (and the focus-scroll right after a selection) leave it alone.
+    const hide = () => MarkdownEditor._hideAiBubble();
+    window.addEventListener('scroll', () => { if (b.owner && b.owner._aiTextPos() !== b.textPos) hide(); }, true);
+    window.addEventListener('resize', hide);
+    document.addEventListener('mousedown', (e) => { if (!b.contains(e.target)) hide(); }, true);
+    return b;
+  }
+
+  static _hideAiBubble() {
+    const b = MarkdownEditor._aiBubble;
+    if (b) { b.style.display = 'none'; b.owner = null; }
+  }
+
+  static _aiBubbleVisible(ed) {
+    const b = MarkdownEditor._aiBubble;
+    return !!b && b.owner === ed && b.style.display !== 'none';
+  }
+
+  showSelectionIndicator(x, y, s, end) {
+    const ta = this.textarea;
+    if (!window.AITextEditor || ta.disabled || ta.readOnly || window.AITextEditor.isOpen()) return;
+    this.currentSelection = { x, y, start: s, end };
+    const b = MarkdownEditor._aiBubbleEl();
+    b.owner = this;
+    b.textPos = this._aiTextPos();
+    b.title = MD_L('md.aiEdit', 'Edit with AI');
+    const size = 24, m = 4;
+    let top = y - 32;
+    if (top < m) top = y + 12; // no room above the selection: show it below
+    b.style.left = `${Math.max(m, Math.min(window.innerWidth - size - m, x - size / 2))}px`;
+    b.style.top = `${Math.max(m, Math.min(window.innerHeight - size - m, top))}px`;
+    b.style.display = 'flex';
+  }
+
+  _aiTextPos() {
+    const ta = this.textarea, r = ta.getBoundingClientRect();
+    return `${Math.round(r.left)},${Math.round(r.top)},${ta.scrollTop},${ta.scrollLeft}`;
   }
 
   hideSelectionIndicator() {
-    if (this.selectionIndicator) {
-      this.selectionIndicator.style.display = 'none';
-    }
+    const b = MarkdownEditor._aiBubble;
+    if (b && b.owner === this) MarkdownEditor._hideAiBubble();
   }
 }
 

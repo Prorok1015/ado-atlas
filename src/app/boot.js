@@ -53,7 +53,7 @@ async function showPrivacySettingsModal() {
 }
 
 async function checkAiCloudConsent(provider) {
-  if (!provider || provider.id === 'chrome-prompt') {
+  if (!provider || provider.id === 'chrome-prompt-api') {
     return true;
   }
   return new Promise((resolve) => {

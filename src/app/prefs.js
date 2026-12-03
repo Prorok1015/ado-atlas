@@ -118,6 +118,10 @@
     activityCommentsCollapsed:{ default: null, scope: 'device', area: 'local', type: 'bool'   },
     activityHistoryCollapsed: { default: null, scope: 'device', area: 'local', type: 'bool'   },
     pinnedSprints:            { default: null, scope: 'device', area: 'local', type: 'json'   },
+    // AI text editor. Device-only: recent instructions can quote work-item text.
+    aiRecentPrompts:          { default: null, scope: 'device', area: 'local', type: 'json'   },
+    aiTranslateRecent:        { default: null, scope: 'device', area: 'local', type: 'json'   },
+    aiAcChecklist:            { default: null, scope: 'device', area: 'local', type: 'bool'   },
   };
 
   // NOT owned by App.prefs (deliberately outside the registry):

@@ -45,14 +45,14 @@
       setStatus(`${items.length} items · 0 scheduled`+capNote());return;
     }
     let min=Infinity,max=-Infinity;dated.forEach(n=>{if(n._tl.s<min)min=n._tl.s;if(n._tl.e>max)max=n._tl.e;});
-    const today=Date.parse(new Date().toISOString().slice(0,10));
+    const today=AdoLib.localDayUtc(new Date());
     min=Math.min(min,today);max=Math.max(max,today);                          // always include today
     const ms=new Date(min),me=new Date(max);
     const r0=Date.UTC(ms.getUTCFullYear(),ms.getUTCMonth(),1);                 // start of the first month
     const r1=Date.UTC(me.getUTCFullYear(),me.getUTCMonth()+3,1)-TL_DAY;        // +2 months of future runway past the last item / today
     const px=TL_PX[App.state.tlZoom]||TL_PX.week,LW=tlLabelWidth;
     const totalDays=Math.round((r1-r0)/TL_DAY)+1,W=Math.max(Math.round(totalDays*px),200);
-    const xOf=t=>Math.round(((t-r0)/TL_DAY)*px);
+    const xOf=t=>AdoLib.timelineX(t,r0,px);
     const wOf=(s,e)=>Math.max(Math.round(((e-s)/TL_DAY+1)*px),6);
     // axis (month labels) + gridlines (month / week) + weekend shading + today line
     const months=tlMonths(r0,r1);
@@ -73,7 +73,7 @@
     }else if(App.state.tlZoom==='week'){
       for(let d=r0-((new Date(r0).getUTCDay()+6)%7)*TL_DAY;d<=r1;d+=7*TL_DAY){if(d<r0)continue;
         const dt=new Date(d),cls=(today>=d&&today<d+7*TL_DAY)?' now':'';
-        ticks+=`<div class="tltick${cls}" style="left:${xOf(d)}px;width:${Math.round(7*px)}px">${dt.getUTCDate()}</div>`;}
+        ticks+=`<div class="tltick wk${cls}" style="left:${xOf(d)}px;width:${Math.round(7*px)}px">${dt.getUTCDate()}</div>`;}
     }
     // rows
     const ymd=ms=>new Date(ms).toISOString().slice(0,10);

@@ -169,8 +169,7 @@ function createCardPicker(base,opts){
         if(e.key==='ArrowDown'){e.preventDefault();move(1);}
         else if(e.key==='ArrowUp'){e.preventDefault();move(-1);}
         else if(e.key==='Enter'){
-          const rows=Rows();
-          if (idx>=0 && idx<rows.length) {
+          if (rows[idx]) {
             e.preventDefault();
             e.stopPropagation();
             pick();
@@ -404,9 +403,10 @@ function depAdderProvider(dir){
   return {
     renderCard(v,card){const t=dir==='blocks'?CP_L('picker.dep.addBlocks','add a blocked link'):CP_L('picker.dep.addBlockedBy','add a blocked-by link');
       card.innerHTML=`<span class="pcnone">＋ ${htmlEsc(t)}</span>`;},
-    localRows(q){const ex=blocked();return base.localRows(q).filter(r=>!r.value||!ex.has(r.value));},
+    // r.value==='' is the parent picker's "(no parent)" row — meaningless for a dependency
+    localRows(q){const ex=blocked();return base.localRows(q).filter(r=>r.value&&!ex.has(r.value));},
     apiExpand(q,rows){const inner=base.apiExpand(q,rows);if(!inner)return null;
-      const ex=blocked();return async()=>(await inner()).filter(r=>!r.value||!ex.has(r.value));},
+      const ex=blocked();return async()=>(await inner()).filter(r=>r.value&&!ex.has(r.value));},
   };
 }
 

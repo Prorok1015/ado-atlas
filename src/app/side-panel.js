@@ -557,9 +557,10 @@ function setupDynamicDatePicker(elId, referenceName, initialVal) {
 function renderSidebarHeader(d) {
   const hdr = $('s_hdr');
   if (!hdr) return;
-  hdr.innerHTML=`<i class="dot" style="background:${tyColor(d.type)}"></i>#${App.backend.nid(d.id)} ${htmlEsc(d.type)}`+
-    ` <span class="sbadge" style="background:${stateColor(d.state)}">${htmlEsc(d.state)}</span>`+
-    `<span id="s_rev" style="color:var(--muted);font-weight:400;font-size:11px;margin-left:4px;">${d.rev ? 'rev' + d.rev : ''}</span>`;
+  hdr.innerHTML=`<i class="dot" style="background:${tyColor(d.type)}"></i><span class="sh-id">#${App.backend.nid(d.id)}</span>`+
+    `<span class="sh-type" title="${htmlEsc(d.type)}">${htmlEsc(d.type)}</span>`+
+    `<span class="sbadge sh-state" title="${htmlEsc(d.state)}" style="background:${stateColor(d.state)}">${htmlEsc(d.state)}</span>`+
+    `<span id="s_rev" class="sh-rev">${d.rev ? 'rev' + d.rev : ''}</span>`;
 }
 
 // Read-only Test Case steps table. Cell HTML comes from AdoLib.parseTestSteps (escape-first
@@ -646,6 +647,7 @@ async function openItem(id){
   if(App.state.descEditor)App.state.descEditor.value='';if(App.state.acEditor)App.state.acEditor.value='';
   atchState.list=[];atchState.uploading=0;renderAttachments();
   depsState.blockedBy=[];depsState.blocks=[];App.deps.renderDeps();
+  parentEditor.close();App.deps.depBlockedByPicker.close();App.deps.depBlocksPicker.close();   // popovers belong to the previous item
   
   // Clear all custom field elements from the sidebar root and reset state
   document.querySelectorAll('#side .sgroup[data-sg^="cust:"]').forEach(el => el.remove());
@@ -788,7 +790,11 @@ async function openItem(id){
         placeholder: 'add acceptance criteria…',
         allowAttachments: false,
         allowMentions: true,
-        onInput: refreshDirty
+        onInput: refreshDirty,
+        emptyAction: () => window.AITextEditor ? {
+          text: window.i18n.t('ai.editor.ac.empty'), label: window.i18n.t('ai.editor.ac.writeWithAi'),
+          onClick: () => window.AITextEditor.runItemAction('acceptance', App.state.acEditor)
+        } : null
       });
     }
 

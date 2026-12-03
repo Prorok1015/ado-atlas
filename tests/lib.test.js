@@ -404,6 +404,23 @@ test("patDaysLeft: empty/invalid -> null", () => {
   assert.strictEqual(lib.patDaysLeft("not-a-date", now), null);
 });
 
+// ---- timeline axis ----
+test("localDayUtc: local calendar day as UTC midnight, independent of the UTC date", () => {
+  const late = new Date(2026, 11, 3, 23, 30);   // local 23:30 can already be Dec 4 in UTC
+  const early = new Date(2026, 11, 3, 0, 15);   // local 00:15 can still be Dec 2 in UTC
+  assert.strictEqual(lib.localDayUtc(late), Date.UTC(2026, 11, 3));
+  assert.strictEqual(lib.localDayUtc(early), Date.UTC(2026, 11, 3));
+});
+test("timelineX: interpolates within the week/month, not snapped to its start", () => {
+  const r0 = Date.UTC(2026, 10, 1), dec3 = Date.UTC(2026, 11, 3);
+  for (const px of [26, 9, 3.3]) {
+    assert.strictEqual(lib.timelineX(r0, r0, px), 0);
+    assert.strictEqual(lib.timelineX(dec3, r0, px), Math.round(32 * px));
+    // Thursday Dec 3 is 3 days right of Monday Nov 30 at every zoom
+    assert.ok(Math.abs(lib.timelineX(dec3, r0, px) - lib.timelineX(Date.UTC(2026, 10, 30), r0, px) - 3 * px) <= 1);
+  }
+});
+
 // ---- mdToHtml (markdown-lite -> safe HTML) ----
 test("mdToHtml: valid http link -> safe anchor", () => {
   assert.ok(lib.mdToHtml("[x](https://ok.com)").includes('<a href="https://ok.com" target="_blank" rel="noopener noreferrer">x</a>'));
@@ -1292,6 +1309,25 @@ test("parseTestSteps: script / event-handler / javascript: payloads never surviv
     assert.ok(!/href\s*=\s*["']?javascript:/i.test(html), html);
   }
   assert.ok(!/alert\(1\)/.test(s.action), "script body is dropped");
+});
+test("buildTestStepsXml: round-trips through parseTestSteps (<, &, quotes, newlines)", () => {
+  const steps = [
+    { action: 'Open <Billing> & "Invoices"\nthen it\'s <b>bold</b>', expected: "a < b > c && d" },
+    { action: "Set up", expected: "" },
+    { action: "  ", expected: "" },
+  ];
+  const xml = lib.buildTestStepsXml(steps);
+  assert.ok(/^<steps id="0" last="3"><step id="2" type="ValidateStep">/.test(xml), xml);
+  assert.ok(xml.includes('<step id="3" type="ActionStep">'), "no expected result = ActionStep");
+  assert.ok(!/<(b|script|Billing)\b/i.test(xml.replace(/<\/?(steps|step|parameterizedString|description)\b[^>]*>/g, "")), "text is never raw markup in the XML");
+  const back = lib.parseTestSteps(xml);
+  assert.strictEqual(back.length, 2, "blank steps are dropped");
+  assert.deepStrictEqual(back.map(s => [lib.htmlToText(s.action), lib.htmlToText(s.expected)]), [
+    ['Open <Billing> & "Invoices"\nthen it\'s <b>bold</b>', "a < b > c && d"],
+    ["Set up", ""],
+  ]);
+  assert.ok(!/<b>/.test(back[0].action), "a tag typed as text stays text");
+  assert.strictEqual(lib.buildTestStepsXml([]), '<steps id="0" last="1"></steps>');
 });
 test("parseTestSteps: empty / missing / non-string input", () => {
   assert.deepStrictEqual(lib.parseTestSteps(""), []);

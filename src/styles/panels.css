@@ -194,3 +194,5 @@ a.adolink{color:var(--accent);font-size:0.923rem;text-decoration:none}
 .prow .pbadge{font-size:0.769rem;border-radius:0.769rem;padding:1px 0.538rem;color:#fff;flex:none}
 #palette-foot{border-top:1px solid var(--line);padding:0.462rem 1.231rem;color:var(--muted);font-size:0.846rem}
 
+/* The full label pushed the toolbar onto a second row below ~1440px; the icon and tooltip are enough there. */
+@media (max-width:1439px){#boardcols_btn>span[data-i18n="board.cols.label"]{display:none}}
