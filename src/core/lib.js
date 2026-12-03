@@ -819,6 +819,51 @@
     } catch (_) { return {}; }
   }
 
+  // Claims of a JWT (unverified — display only, e.g. the signed-in account). null if malformed.
+  function jwtClaims(token) {
+    const part = String(token || "").split(".")[1];
+    if (!part) return null;
+    try {
+      const b64 = part.replace(/-/g, "+").replace(/_/g, "/");
+      const bin = atob(b64 + "===".slice((b64.length + 3) % 4));
+      const json = decodeURIComponent(Array.from(bin, c => "%" + c.charCodeAt(0).toString(16).padStart(2, "0")).join(""));
+      const claims = JSON.parse(json);
+      return claims && typeof claims === "object" ? claims : null;
+    } catch (_) { return null; }
+  }
+
+  // ---- Azure DevOps location from a pasted link or a bare org name ----
+  // Accepts dev.azure.com/{org}[/{project}/…] and {org}.visualstudio.com[/DefaultCollection][/{project}/…],
+  // with or without a scheme. Returns { org, project|null } or null when unrecognised.
+  const ADO_ORG_RE = /^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?$/;
+  function parseAdoLocation(text) {
+    let s = String(text == null ? "" : text).trim();
+    if (!s) return null;
+    if (ADO_ORG_RE.test(s)) return { org: s, project: null };
+    if (!/^https?:\/\//i.test(s)) {
+      if (/^[a-z][a-z0-9+.-]*:/i.test(s)) return null;
+      s = "https://" + s.replace(/^\/+/, "");
+    }
+    let u;
+    try { u = new URL(s); } catch (_) { return null; }
+    const dec = p => { try { return decodeURIComponent(p); } catch (_) { return p; } };
+    let parts = u.pathname.split("/").filter(Boolean).map(dec);
+    const host = u.hostname.toLowerCase();
+    let org;
+    if (host === "dev.azure.com") {
+      org = parts.shift();
+    } else {
+      const m = /^([a-z0-9-]+)\.visualstudio\.com$/.exec(host);
+      if (!m) return null;
+      org = m[1];
+      if (parts[0] && parts[0].toLowerCase() === "defaultcollection") parts = parts.slice(1);
+    }
+    if (!org || !ADO_ORG_RE.test(org)) return null;
+    const p = (parts[0] || "").trim();
+    // "_boards", "_usersSettings"… are org-level pages, not projects.
+    return { org, project: p && p[0] !== "_" ? p : null };
+  }
+
   function timeExprToMath(str, workHours) {
     const weekHours = workHours * 5;
     let res = str.toLowerCase();
@@ -1799,7 +1844,7 @@
 
   return { formatMessage, wiqlQuote, buildClauses, parseOperatorValue, htmlEsc, htmlUnesc, htmlToText, textToHtml, htmlToMarkdown, parseTestSteps, businessSeconds, patDaysLeft, mdToHtml, highlightCode,
            highlightRegistry, langAliases, langMeta,
-           base64UrlEncode, oauthAuthorizeUrl, oauthTokenBody, parseRedirectParams, timeExprToMath, evaluateMath,
+           base64UrlEncode, oauthAuthorizeUrl, oauthTokenBody, parseRedirectParams, jwtClaims, parseAdoLocation, timeExprToMath, evaluateMath,
            gidMake, gidNative, gidProvider, resolveBoardColumns, moveBoardColumn, generateBurndownData, calculateSprintVelocity, calculateTeamThroughput,
            isCompletedState, isInProgressState,
            _longestStreak, _currentStreak, _consecutiveWeeks, calculatePlayerStats, calculateXPAndLevel, calculateAchievements, calculateSprintHealth, generateSparklinePoints,

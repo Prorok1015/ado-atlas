@@ -82,7 +82,9 @@ const ICONS = {
   users: `<svg ${SVG_DEFAULTS}><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>`,
   'trending-down': `<svg ${SVG_DEFAULTS}><polyline points="23 18 13.5 8.5 8.5 13.5 1 6"/><polyline points="17 18 23 18 23 12"/></svg>`,
   'alert-circle': `<svg ${SVG_DEFAULTS}><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>`,
-  activity: `<svg ${SVG_DEFAULTS}><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>`
+  activity: `<svg ${SVG_DEFAULTS}><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>`,
+  // Brand mark: Microsoft's sign-in button guidelines require these exact colours.
+  microsoft: `<svg width="20" height="20" viewBox="0 0 21 21" aria-hidden="true"><rect x="1" y="1" width="9" height="9" fill="#f25022"/><rect x="11" y="1" width="9" height="9" fill="#7fba00"/><rect x="1" y="11" width="9" height="9" fill="#00a4ef"/><rect x="11" y="11" width="9" height="9" fill="#ffb900"/></svg>`
 };
 
 class UiIcon extends HTMLElement {

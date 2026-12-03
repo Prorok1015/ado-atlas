@@ -214,7 +214,9 @@ function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
 async function errorFrom(resp) {
   let detail = await resp.text();
   try { detail = JSON.parse(detail).message || detail; } catch (_) { /* keep raw */ }
-  return new Error(`HTTP ${resp.status}: ${String(detail).slice(0, 500)}`);
+  const e = new Error(`HTTP ${resp.status}: ${String(detail).slice(0, 500)}`);
+  e.status = resp.status;
+  return e;
 }
 function retryDelay(resp, attempt) {
   const ra = resp.headers && resp.headers.get && resp.headers.get("Retry-After");
@@ -258,7 +260,8 @@ function isRetryableRequest(method, body, url) {
 }
 
 async function req(method, url, body, ctype, options) {
-  const headers = { Authorization: await authHeader() };
+  // options.auth: setup checks a token that isn't saved yet.
+  const headers = { Authorization: (options && options.auth) || await authHeader() };
   // Make ADO return a plain 401 instead of redirecting to its sign-in page —
   // the redirect is what makes the browser pop its native login dialog.
   headers["X-TFS-FedAuthRedirect"] = "Suppress";

@@ -21,7 +21,7 @@
     ado: {
       // Multitenant Entra app, "Single-page application" platform — see docs/oauth-setup.html.
       // 'organizations', not 'common': Azure DevOps OAuth is for work/school accounts only.
-      clientId: 'YOUR_ADO_CLIENT_ID',
+      clientId: 'ccd71012-885c-412b-a7bb-952f1b6ec03e',
       tenant: 'organizations',
     },
   };

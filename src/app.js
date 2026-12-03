@@ -556,29 +556,13 @@ function denyOnForbidden(e,what){
 /* command palette (Ctrl/Cmd+K) -> app/command-palette.js (App.palette.*) */
 
 /* setup cluster (modal/picker/PAT-countdown) -> app/setup.js (App.setup.*) */
-let setupAuthMode='pat';                 // which auth pane is active in the setup modal
-let patAutoTimer=null;   // debounce for auto-loading org/project after a PAT is pasted
 
 /* ---------- one-time wiring done before the PAT exists ---------- */
 function wireSetup(){
   window.addEventListener('ado-401',App.setup.handle401);   // PAT expired/revoked mid-session → reopen setup
   App.setup.wireOauthExpired();
+  App.setup.wireAdoPane();
   $('setup-save').onclick=App.setup.saveSetup;
-  $('setup-pat').addEventListener('input',()=>{   // after a PAT is pasted: persist it and (if an org is set) auto-list its projects
-    clearTimeout(patAutoTimer);
-    patAutoTimer=setTimeout(async()=>{
-      if(setupAuthMode!=='pat')return;
-      const pat=$('setup-pat').value.trim();if(!pat)return;
-      try{await api.setConfig({authMode:'pat',pat});}catch(e){}
-      if($('setup-org').value.trim())App.setup.loadSetupProjects();   // dev.azure.com endpoint — no sign-in redirect
-    },700);
-  });
-  $('setup-org').addEventListener('change',App.setup.loadSetupProjects);   // org chosen → fetch its projects
-  $('setup-expiry').addEventListener('change',App.setup.updateSetupExpiryInfo);
-  $('setup-expiry').addEventListener('input',App.setup.updateSetupExpiryInfo);
-  $('auth-mode').querySelectorAll('button').forEach(b=>b.onclick=()=>App.setup.setAuthPane(b.dataset.am));
-  $('oauth-signin').onclick=App.setup.doOauthSignIn;
-  $('oauth-tenant-mode').onchange=App.setup.updateTenantField;
   $('oauth-copy').onclick=()=>{
     const i=$('oauth-redirect');
     try{

@@ -8,11 +8,11 @@
 // narrowly-scoped PAT — callers fall back to manual text entry.
 
 // Organizations (accounts) the PAT owner can access, sorted by name.
-async function orgs() {
-  const prof = await req("GET", `https://app.vssps.visualstudio.com/_apis/profile/profiles/me?${API_VERSION}`);
+async function orgs(options) {
+  const prof = await req("GET", `https://app.vssps.visualstudio.com/_apis/profile/profiles/me?${API_VERSION}`, undefined, undefined, options);
   const memberId = prof.publicAlias || prof.id;
   if (!memberId) return [];
-  const res = await req("GET", `https://app.vssps.visualstudio.com/_apis/accounts?memberId=${encodeURIComponent(memberId)}&${API_VERSION}`);
+  const res = await req("GET", `https://app.vssps.visualstudio.com/_apis/accounts?memberId=${encodeURIComponent(memberId)}&${API_VERSION}`, undefined, undefined, options);
   return (res.value || [])
     .map(a => a.accountName)
     .filter(Boolean)
@@ -21,11 +21,11 @@ async function orgs() {
 
 // Project names within a given org, sorted. Takes the org explicitly so it
 // works during setup before the org is saved to config.
-async function projects(org) {
+async function projects(org, options) {
   org = (org || "").trim();
   if (!org) return [];
   const url = `https://dev.azure.com/${encodeURIComponent(org)}/_apis/projects?stateFilter=wellFormed&$top=1000&${API_VERSION}`;
-  const res = await req("GET", url);
+  const res = await req("GET", url, undefined, undefined, options);
   return (res.value || [])
     .map(p => p.name)
     .filter(Boolean)

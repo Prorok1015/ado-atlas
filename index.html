@@ -575,9 +575,9 @@
 
 <!-- First-run / settings modal. The whole UI is invisible until the PAT
      check passes (handled by app.js boot). -->
-<div id="setup-overlay">
+<div id="setup-overlay" role="dialog" aria-modal="true" aria-labelledby="setup-title">
   <div id="setup-box">
-    <h2 data-i18n="setup.title">Connect Tracker</h2>
+    <h2 id="setup-title" data-i18n="setup.title">Connect to Azure DevOps</h2>
 
     <div class="seg" id="setup-provider-mode" style="display:none; width:100%; margin-bottom:14px">
       <button type="button" data-provider="ado" class="on" style="flex:1; text-align:center;" data-i18n="setup.provider.ado">Azure DevOps</button>
@@ -586,67 +586,84 @@
     </div>
 
     <div id="setup-pane-ado">
-      <div class="seg" id="auth-mode" style="margin-bottom:10px">
-      <button data-am="pat" class="on" data-i18n="setup.authMode.token">Token</button>
-      <button data-am="oauth" data-i18n="setup.authMode.oauth">Microsoft sign-in</button>
-    </div>
+      <p class="setup-sub" data-i18n="setup.subtitle">Paste a link to your project, then choose how to sign in.</p>
 
-    <div id="auth-pat">
-      <p data-i18n-html="setup.pat.intro">Talk to Azure DevOps with a Personal Access Token. Create one at
-         <a href="https://dev.azure.com/_usersSettings/tokens" target="_blank" rel="noopener noreferrer">dev.azure.com → User settings → Personal access tokens</a>
-         with at least <b>Work Items (Read &amp; Write)</b> and <b>Project and Team (Read)</b> scopes. The PAT is stored in
-         <code>chrome.storage.local</code> on this machine only.</p>
-      <label data-i18n="setup.pat.label">Personal Access Token</label>
-      <input id="setup-pat" type="password" data-i18n-placeholder="setup.pat.placeholder" placeholder="Paste your PAT here" style="width:100%">
-      <p class="hint" id="setup-load-hint" data-i18n-html="setup.pat.loadHint">Paste a PAT, then fill in your Organization and Project (both are in your <code>dev.azure.com/&lt;org&gt;/&lt;project&gt;</code> URL). The project list fills in automatically once the org is set.</p>
-      <label data-i18n-html="setup.pat.expiryLabel">PAT expiry <span style="color:var(--muted);font-weight:400">(optional — copy from the token page for a validity countdown)</span></label>
-      <div class="drp-wrapper" style="position:relative; margin-bottom:4px;">
-        <div style="position:relative; display:flex; align-items:center; width:100%;">
-          <input type="text" class="btn pcard" id="setup-expiry-trigger" data-i18n-placeholder="setup.expiry.placeholder" placeholder="Select date..." style="width:100%; text-align:left; padding-right:24px; cursor:text;" autocomplete="off">
-          <span style="position:absolute; right:8px; color:var(--muted); font-size:10px; pointer-events:none;">▼</span>
-        </div>
-        <div id="setup-expiry-picker" class="drp-popover"></div>
+      <div id="setup-loc-block">
+        <label for="setup-loc" data-i18n="setup.loc.label">Project link or organization</label>
+        <input id="setup-loc" type="text" placeholder="https://dev.azure.com/your-org/your-project" autocomplete="off" spellcheck="false" aria-describedby="setup-loc-hint">
+        <div class="setup-hint" id="setup-loc-hint" aria-live="polite"></div>
       </div>
-      <input id="setup-expiry" type="hidden">
-      <div id="setup-expiry-info" style="color:var(--muted);font-size:12px;margin-top:3px"></div>
-    </div>
 
-    <div id="auth-oauth" style="display:none">
-      <p id="oauth-intro-builtin" data-i18n="setup.oauth.introBuiltin" style="display:none">Sign in with your work or school Microsoft account — no token to copy.</p>
-      <p id="oauth-intro-own" data-i18n-html="setup.oauth.intro">Sign in with your Microsoft (Entra ID) account — no token to copy, and it
-         refreshes automatically. A one-time app registration is required; see
-         <a href="https://prorok1015.github.io/ado-atlas/oauth-setup.html" target="_blank" rel="noopener noreferrer">the setup guide</a>.</p>
-      <details id="oauth-advanced" open>
-        <summary id="oauth-advanced-summary" data-i18n="setup.oauth.ownApp" style="cursor:pointer;color:var(--muted);font-size:12px;margin:8px 0">Use my own app registration</summary>
-        <label data-i18n="setup.oauth.clientId">Application (client) ID</label>
-        <input id="oauth-client" placeholder="00000000-0000-0000-0000-000000000000" autocomplete="off">
-        <p class="hint" id="oauth-client-hint" data-i18n="setup.oauth.ownClientHint">Enter the Application (client) ID of your own Microsoft Entra app registration, and add the Redirect URI shown below to that app.</p>
-        <label data-i18n="setup.oauth.tenant">Account type / tenant</label>
-        <select id="oauth-tenant-mode" style="width:100%">
-          <option value="organizations" data-i18n="setup.oauth.tenant.work">Work or school account</option>
-          <option value="custom" data-i18n="setup.oauth.tenant.custom">Specific tenant ID…</option>
-        </select>
-        <input id="oauth-tenant-id" data-i18n-placeholder="setup.oauth.tenantId.placeholder" placeholder="tenant ID (GUID)" autocomplete="off" style="display:none">
-        <label data-i18n-html="setup.oauth.redirectLabel">Redirect URI <span style="color:var(--muted);font-weight:400">(register this exact value in your Entra app)</span></label>
-        <div style="display:flex;gap:6px">
-          <input id="oauth-redirect" readonly style="flex:1">
-          <button class="btn" id="oauth-copy" data-i18n-title="setup.oauth.copy.title" title="Copy to clipboard"><ui-icon name="copy"></ui-icon> <span data-i18n="common.copy">Copy</span></button>
+      <label id="auth-mode-label" data-i18n="setup.signInWith">Sign in with</label>
+      <div class="seg" id="auth-mode" role="tablist" aria-labelledby="auth-mode-label">
+        <button type="button" role="tab" data-am="pat" class="on" aria-selected="true" data-i18n="setup.authMode.token">Token</button>
+        <button type="button" role="tab" data-am="oauth" aria-selected="false" data-i18n="setup.authMode.oauth">Microsoft account</button>
+      </div>
+
+      <div id="auth-pat">
+        <div class="setup-label-row">
+          <label for="setup-pat" data-i18n="setup.pat.label">Personal access token</label>
+          <a id="setup-pat-link" href="https://dev.azure.com/_usersSettings/tokens" target="_blank" rel="noopener noreferrer" data-i18n="setup.pat.create">Create a token ↗</a>
         </div>
+        <input id="setup-pat" type="password" data-i18n-placeholder="setup.pat.placeholder" placeholder="Paste your token" autocomplete="off" aria-describedby="setup-pat-hint">
+        <div class="setup-hint" id="setup-pat-hint" aria-live="polite"></div>
+      </div>
+
+      <div id="auth-oauth" style="display:none">
+        <div id="oauth-signin-block">
+          <button type="button" class="ms-signin" id="oauth-signin"><ui-icon name="microsoft"></ui-icon><span id="oauth-signin-label" data-i18n="setup.oauth.signin">Sign in with Microsoft</span></button>
+          <div class="setup-hint err" id="oauth-status" aria-live="polite"></div>
+          <p class="setup-note" data-i18n-html="setup.oauth.accountsNote">For work or school accounts. Personal Microsoft account (outlook, hotmail)? <a href="#" data-use-token>Use a token instead</a>.</p>
+          <p class="setup-note setup-note-tight" data-i18n="setup.oauth.dailyNote">You’ll be asked to sign in again about once a day.</p>
+        </div>
+        <div id="oauth-signed" class="setup-signed" style="display:none">
+          <div class="setup-hint ok" id="oauth-signed-as"></div>
+          <button type="button" class="btn" id="oauth-signout" data-i18n="setup.oauth.signOut">Sign out</button>
+        </div>
+        <details id="oauth-advanced" class="setup-more">
+          <summary data-i18n="setup.oauth.ownApp">More options · use my own app registration</summary>
+          <label for="oauth-client" data-i18n="setup.oauth.clientId">Application (client) ID</label>
+          <input id="oauth-client" placeholder="00000000-0000-0000-0000-000000000000" autocomplete="off">
+          <p class="hint" id="oauth-client-hint" data-i18n="setup.oauth.ownClientHint">Enter the Application (client) ID of your own Microsoft Entra app registration, and add the Redirect URI shown below to that app.</p>
+          <label for="oauth-tenant-mode" data-i18n="setup.oauth.tenant">Account type / tenant</label>
+          <select id="oauth-tenant-mode" style="width:100%">
+            <option value="organizations" data-i18n="setup.oauth.tenant.work">Work or school account</option>
+            <option value="custom" data-i18n="setup.oauth.tenant.custom">Specific tenant ID…</option>
+          </select>
+          <input id="oauth-tenant-id" data-i18n-placeholder="setup.oauth.tenantId.placeholder" placeholder="tenant ID (GUID)" autocomplete="off" style="display:none">
+          <label for="oauth-redirect" data-i18n-html="setup.oauth.redirectLabel">Redirect URI <span style="color:var(--muted);font-weight:400">(register this exact value in your Entra app)</span></label>
+          <div style="display:flex;gap:6px">
+            <input id="oauth-redirect" readonly style="flex:1">
+            <button class="btn" id="oauth-copy" data-i18n-title="setup.oauth.copy.title" title="Copy to clipboard"><ui-icon name="copy"></ui-icon> <span data-i18n="common.copy">Copy</span></button>
+          </div>
+        </details>
+      </div>
+
+      <div id="setup-org-block" style="display:none">
+        <label for="setup-org" data-i18n="setup.org">Organization</label>
+        <select id="setup-org" style="width:100%"></select>
+      </div>
+
+      <div id="setup-project-block" style="display:none">
+        <label for="setup-project-sel" data-i18n="setup.project">Project</label>
+        <select id="setup-project-sel" style="width:100%" aria-describedby="setup-project-hint"></select>
+        <input id="setup-project" type="text" data-i18n-placeholder="setup.project.placeholder" placeholder="your-project" autocomplete="off" style="display:none" aria-describedby="setup-project-hint">
+        <div class="setup-hint" id="setup-project-hint" aria-live="polite"></div>
+      </div>
+
+      <details id="setup-more" class="setup-more">
+        <summary data-i18n="setup.moreOptions">More options</summary>
+        <label for="setup-expiry-trigger" data-i18n-html="setup.pat.expiryLabel">PAT expiry <span style="color:var(--muted);font-weight:400">(optional — copy from the token page for a validity countdown)</span></label>
+        <div class="drp-wrapper" style="position:relative; margin-bottom:4px;">
+          <div style="position:relative; display:flex; align-items:center; width:100%;">
+            <input type="text" class="btn pcard" id="setup-expiry-trigger" data-i18n-placeholder="setup.expiry.placeholder" placeholder="Select date..." style="width:100%; text-align:left; padding-right:24px; cursor:text;" autocomplete="off">
+            <span style="position:absolute; right:8px; color:var(--muted); font-size:10px; pointer-events:none;">▼</span>
+          </div>
+          <div id="setup-expiry-picker" class="drp-popover"></div>
+        </div>
+        <input id="setup-expiry" type="hidden">
+        <div id="setup-expiry-info" style="color:var(--muted);font-size:12px;margin-top:3px"></div>
       </details>
-      <div id="oauth-signin-block">
-        <div style="display:flex;gap:8px;align-items:center;margin-top:10px">
-          <button class="btn save" id="oauth-signin" data-i18n="setup.oauth.signin">Sign in with Microsoft</button>
-          <span id="oauth-status" style="color:var(--muted);font-size:12px"></span>
-        </div>
-        <p class="hint" data-i18n="setup.oauth.dailyNote">Microsoft sign-in lasts about a day, then asks you to sign in again. For long sessions, use a token (PAT).</p>
-      </div>
-      <p class="hint" data-i18n-html="setup.oauth.warning"><b><ui-icon name="alert-triangle"></ui-icon> Work/school (Microsoft Entra) accounts only.</b> Personal Microsoft accounts (outlook/hotmail/live), including a personal account that owns an Azure DevOps org, <b>cannot</b> use OAuth — Azure DevOps has no OAuth resource for them. Use the <b>Token</b> tab (PAT) instead; it works with any account.</p>
-    </div>
-
-    <div class="row">
-      <div><label data-i18n="setup.org">Organization</label><input id="setup-org" list="setup-orglist" data-i18n-placeholder="setup.org.placeholder" placeholder="your-org" autocomplete="off"><datalist id="setup-orglist"></datalist></div>
-      <div><label data-i18n="setup.project">Project</label><input id="setup-project" list="setup-projlist" data-i18n-placeholder="setup.project.placeholder" placeholder="your-project" autocomplete="off"><datalist id="setup-projlist"></datalist></div>
-    </div>
     </div> <!-- /setup-pane-ado -->
 
     <div id="setup-pane-linear" style="display:none">
@@ -739,10 +756,11 @@
 
     <div id="setup-err"></div>
     <div id="setup-actions">
-      <button class="btn save" id="setup-save" data-i18n="setup.saveConnect">Save &amp; Connect</button>
+      <button class="btn save" id="setup-save" data-i18n="setup.connect">Connect</button>
       <button class="btn" id="setup-cancel" style="display:none" data-i18n="common.cancel">Cancel</button>
     </div>
-    <p class="hint" style="margin:14px 0 0" data-i18n-html="setup.footer">ADO Atlas is an independent project — not affiliated with or endorsed by Microsoft. Your token and data stay on this device. <a href="https://prorok1015.github.io/ado-atlas/privacy.html" target="_blank" rel="noopener noreferrer">Privacy</a></p>
+    <p class="setup-foot"><span id="setup-foot-text" data-i18n="setup.foot.token">Your token and work items stay on this device.</span> <a href="https://prorok1015.github.io/ado-atlas/privacy.html" target="_blank" rel="noopener noreferrer" data-i18n="setup.privacy">Privacy</a></p>
+    <p class="setup-foot" data-i18n="setup.disclaimer">ADO Atlas is an independent project, not affiliated with or endorsed by Microsoft.</p>
   </div>
 </div>
 
