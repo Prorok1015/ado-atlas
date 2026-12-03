@@ -139,17 +139,19 @@ async function getConfig() {
 }
 async function setConfig(patch) {
   teamRosterCache = null;
-  identityPickerDenied = false;
+  tokenCheck = null;
   globalFieldsCache = null;
   populatePromise = null;
   await chrome.storage.local.set(patch);
+  if (typeof AdoCaps !== "undefined") AdoCaps.store.invalidate();
 }
 async function clearConfig() {
   teamRosterCache = null;
-  identityPickerDenied = false;
+  tokenCheck = null;
   globalFieldsCache = null;
   populatePromise = null;
   await chrome.storage.local.remove(STORE_KEYS);
+  if (typeof AdoCaps !== "undefined") { AdoCaps.store.invalidate(); await chrome.storage.local.remove(AdoCaps.STORAGE_KEY); }
   try { const all = await chrome.storage.local.get(null); const snaps = Object.keys(all).filter(k => k.startsWith("snap:")); if (snaps.length) await chrome.storage.local.remove(snaps); } catch (_) {}
 }
 

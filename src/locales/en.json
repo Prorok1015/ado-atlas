@@ -1066,5 +1066,13 @@
   "bugReport.happened": "What happened:",
   "bugReport.steps": "Steps to reproduce:",
   "bugReport.expected": "What you expected:",
-  "bugReport.screenshot": "(Attach a screenshot if you can.)"
+  "bugReport.screenshot": "(Attach a screenshot if you can.)",
+  "bugReport.title": "Report a bug",
+  "bugReport.intro": "Describe what went wrong — steps and a screenshot help the most.",
+  "bugReport.sendTo": "Send to",
+  "bugReport.openApp": "Open email app",
+  "bugReport.copyText": "Copy report text",
+  "bugReport.copiedEmail": "Address copied.",
+  "bugReport.copiedText": "Report text copied — paste it into a new email.",
+  "bugReport.copyFailed": "Couldn't copy. Select the text and copy it manually."
 }

@@ -1066,5 +1066,13 @@
   "bugReport.happened": "Was ist passiert:",
   "bugReport.steps": "Schritte zum Reproduzieren:",
   "bugReport.expected": "Was haben Sie erwartet:",
-  "bugReport.screenshot": "(Fügen Sie nach Möglichkeit einen Screenshot bei.)"
+  "bugReport.screenshot": "(Fügen Sie nach Möglichkeit einen Screenshot bei.)",
+  "bugReport.title": "Fehler melden",
+  "bugReport.intro": "Beschreiben Sie, was schiefgelaufen ist – Schritte und ein Screenshot helfen am meisten.",
+  "bugReport.sendTo": "Senden an",
+  "bugReport.openApp": "E-Mail-App öffnen",
+  "bugReport.copyText": "Berichtstext kopieren",
+  "bugReport.copiedEmail": "Adresse kopiert.",
+  "bugReport.copiedText": "Berichtstext kopiert – fügen Sie ihn in eine neue E-Mail ein.",
+  "bugReport.copyFailed": "Kopieren fehlgeschlagen. Markieren Sie den Text und kopieren Sie ihn manuell."
 }

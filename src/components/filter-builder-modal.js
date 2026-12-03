@@ -1024,7 +1024,7 @@
               <button class="fb-help-btn" id="fb-help-btn" data-i18n-title="filter.builder.syntaxHelp" title="Syntax Help"><ui-icon name="help"></ui-icon></button>
             </div>
             <div style="display:flex; align-items:center; gap:8px;">
-              <a class="fb-icon-btn" href="${htmlEsc(bugReportMailto('filter builder'))}" data-i18n-title="filter.builder.reportBug" title="Report a Bug">
+              <a class="fb-icon-btn" href="#" data-bug-report="filter builder" data-i18n-title="filter.builder.reportBug" title="Report a Bug">
                 <ui-icon name="bug"></ui-icon>
               </a>
               <button class="fb-close-btn" id="fb-close-btn" data-i18n-title="common.close"><ui-icon name="x"></ui-icon></button>

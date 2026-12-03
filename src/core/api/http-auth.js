@@ -259,6 +259,59 @@ function isRetryableRequest(method, body, url) {
   return false;
 }
 
+function capsApi() {
+  const g = typeof globalThis !== "undefined" ? globalThis : self;
+  return g.AdoCaps || null;
+}
+
+// One cheap call that any valid token passes, whatever its scopes. true = token fine,
+// false = token rejected, null = couldn't tell (offline). Shared by the requests that fail together.
+let tokenCheck = null;
+function tokenStillValid() {
+  if (tokenCheck && Date.now() - tokenCheck.at < 30000) return tokenCheck.p;
+  const p = (async () => {
+    try {
+      await req("GET", `${await orgUrl()}/_apis/connectionData?api-version=7.1-preview`, undefined, undefined, { suppress401Event: true });
+      return true;
+    } catch (e) {
+      return e && e.status === 401 ? false : null;
+    }
+  })();
+  tokenCheck = { at: Date.now(), p };
+  return p;
+}
+
+function writeDeniedMessage(status) {
+  const scope = authT("setup.pat.scopeWork", "Work Items · Read & write");
+  return status === 401
+    ? authT("caps.write.denied401", "Your token can't change work items (HTTP 401). Add the “{scope}” scope to the token, then reconnect.", { scope })
+    : authT("caps.write.denied403", "Azure DevOps refused the change (HTTP 403). Your token may lack “{scope}”, or your account isn't allowed to make this change.", { scope });
+}
+
+// Decide what a 401/403 means. Returns true only when the token itself is bad (reconnect).
+// A token that merely lacks the scope for this one endpoint gets err.capability, the denial
+// is recorded, and the session carries on.
+async function classifyAuthFailure(method, url, status, err, options) {
+  const caps = capsApi();
+  // An explicit header is a token setup hasn't saved yet; its probes judge it themselves.
+  if (!caps || (options && (options.auth || options.capsProbe))) return status === 401;
+  const cap = caps.capabilityFor(method, url);
+  if (cap) err.capability = cap;
+  if (status === 401 && caps.needsRecheck(cap)) {
+    const valid = await tokenStillValid();
+    if (valid === null) return false;   // don't log the user out on a guess
+    if (valid === false) return true;
+    err.code = "capability_denied";
+  }
+  const denied = status === 401 ? err.code === "capability_denied" : caps.deniedBy(cap, 403);
+  if (denied) caps.store.record(cap, "denied").catch(() => {});
+  if (cap === "workItemsWrite" && (err.code === "capability_denied" || status === 403)) {
+    err.detail = err.message;
+    err.message = writeDeniedMessage(status);
+  }
+  return status === 401 && err.code !== "capability_denied";
+}
+
 async function req(method, url, body, ctype, options) {
   // options.auth: setup checks a token that isn't saved yet.
   const headers = { Authorization: (options && options.auth) || await authHeader() };
@@ -282,17 +335,25 @@ async function req(method, url, body, ctype, options) {
     }
 
     if (resp.ok) {
+      const caps = capsApi();
+      if (caps && !(options && (options.auth || options.capsProbe))) {
+        const cap = caps.capabilityFor(method, url);
+        if (cap) caps.store.record(cap, "ok").catch(() => {});
+      }
       const text = await resp.text();
       if (!text) return {};
       // ADO sometimes prefixes responses with a UTF-8 BOM; strip it before JSON.parse.
       return JSON.parse(text.charCodeAt(0) === 0xfeff ? text.slice(1) : text);
     }
-    // 401 mid-session = PAT expired/revoked: let the UI react, don't retry.
-    if (resp.status === 401) {
-      if (!(options && options.suppress401Event)) {
+    // 401 mid-session = PAT expired/revoked: let the UI react, don't retry — unless the
+    // token is fine and only lacks this endpoint's scope (classifyAuthFailure).
+    if (resp.status === 401 || resp.status === 403) {
+      const err = await errorFrom(resp);
+      const tokenBad = await classifyAuthFailure(method, url, resp.status, err, options);
+      if (tokenBad && !(options && options.suppress401Event)) {
         if (typeof window !== "undefined") { try { window.dispatchEvent(new CustomEvent("ado-401")); } catch (_) { /* no window */ } }
       }
-      throw await errorFrom(resp);
+      throw err;
     }
     // Retry throttling (429) and transient server errors (5xx) with backoff.
     const retryable = resp.status === 429 || (resp.status >= 500 && resp.status < 600);

@@ -1066,5 +1066,13 @@
   "bugReport.happened": "Что произошло:",
   "bugReport.steps": "Шаги для воспроизведения:",
   "bugReport.expected": "Что вы ожидали:",
-  "bugReport.screenshot": "(Приложите скриншот, если можете.)"
+  "bugReport.screenshot": "(Приложите скриншот, если можете.)",
+  "bugReport.title": "Сообщить об ошибке",
+  "bugReport.intro": "Опишите, что пошло не так, — шаги и скриншот помогают больше всего.",
+  "bugReport.sendTo": "Кому",
+  "bugReport.openApp": "Открыть почтовое приложение",
+  "bugReport.copyText": "Скопировать текст отчёта",
+  "bugReport.copiedEmail": "Адрес скопирован.",
+  "bugReport.copiedText": "Текст отчёта скопирован — вставьте его в новое письмо.",
+  "bugReport.copyFailed": "Не удалось скопировать. Выделите текст и скопируйте вручную."
 }

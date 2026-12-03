@@ -828,6 +828,29 @@
   </div>
 </div>
 
+<!-- Bug report: several ways to send, since mailto: does nothing without a mail app. -->
+<div id="bug-overlay" class="modal-backdrop" style="display:none" role="dialog" aria-modal="true" aria-labelledby="bug-title">
+  <div id="bug-box">
+    <h2 id="bug-title" data-i18n="bugReport.title">Report a bug</h2>
+    <p class="bug-sub" data-i18n="bugReport.intro">Describe what went wrong — steps and a screenshot help the most.</p>
+    <div>
+      <label for="bug-email" data-i18n="bugReport.sendTo">Send to</label>
+      <div class="bug-row">
+        <input id="bug-email" readonly>
+        <button type="button" class="btn" id="bug-copy-email"><ui-icon name="copy"></ui-icon> <span data-i18n="common.copy">Copy</span></button>
+      </div>
+    </div>
+    <div class="bug-apps">
+      <a class="btn save" id="bug-mailto" data-i18n="bugReport.openApp">Open email app</a>
+      <a class="btn" id="bug-gmail" target="_blank" rel="noopener noreferrer">Gmail</a>
+      <a class="btn" id="bug-outlook" target="_blank" rel="noopener noreferrer">Outlook</a>
+    </div>
+    <button type="button" class="btn" id="bug-copy-text"><ui-icon name="copy"></ui-icon> <span data-i18n="bugReport.copyText">Copy report text</span></button>
+    <div id="bug-status" aria-live="polite"></div>
+    <div id="bug-actions"><button type="button" class="btn" id="bug-close" data-i18n="common.close">Close</button></div>
+  </div>
+</div>
+
 <!-- Command palette (Ctrl/Cmd+K): fuzzy-find loaded items + quick actions. -->
 <div id="palette">
   <div id="palette-box">

@@ -541,9 +541,11 @@ async function getAssignees() {
 // piece needed to render a real ADO mention anchor (data-vss-mention) that
 // triggers a notification. Falls back to filtering the cached team roster when
 // the endpoint is unavailable (PAT scope too narrow, or 404 on some tenants).
-// Set once the org refuses IdentityPicker (token scope): asking again on every keystroke
-// only fills the console with 401s, and the team roster fallback is already in use.
-let identityPickerDenied = false;
+// Once the token is known to lack Identity · Read, asking again on every keystroke only fills
+// the console with 401s; the team roster fallback is already in use.
+function identityPickerDenied() {
+  return typeof AdoCaps !== "undefined" && AdoCaps.store.get("identitySearch") === "denied";
+}
 
 async function searchIdentities(q, limit) {
   q = (q || "").trim();
@@ -561,7 +563,7 @@ async function searchIdentities(q, limit) {
     (r.id && r.id.toLowerCase() === lq)
   );
   
-  if (localMatches.length > 0 || identityPickerDenied) {
+  if (localMatches.length > 0 || identityPickerDenied()) {
     return localMatches.slice(0, limit);
   }
   
@@ -588,11 +590,35 @@ async function searchIdentities(q, limit) {
       }
     }
     if (out.length) return out.slice(0, limit);
-  } catch (e) {
-    if (e && (e.status === 401 || e.status === 403 || /HTTP 40[13]/.test(e.message || ''))) identityPickerDenied = true;
-  }
+  } catch (_) { /* req() records a scope denial; the roster matches below are the fallback */ }
   
   return localMatches.slice(0, limit);
+}
+
+// Connect dialog: what a token can do in org/project, before anything is saved. Each probe
+// is one cheap read; 401/403 = "denied", 404 = "missing" (project not found). Writes can't be
+// probed without writing, so workItemsWrite is learned from the first real save instead.
+async function probeCapabilities(org, project, options) {
+  const base = `https://dev.azure.com/${encodeURIComponent(org)}`;
+  const opts = { ...options, suppress401Event: true, capsProbe: true };
+  const run = async fn => {
+    try { await fn(); return "ok"; }
+    catch (e) {
+      if (e && e.name === "AbortError") throw e;
+      if (e && (e.status === 401 || e.status === 403)) return "denied";
+      return e && e.status === 404 ? "missing" : "error";
+    }
+  };
+  const [workItems, projectTeam, identitySearch] = await Promise.all([
+    run(() => req("POST", `${base}/${encodeURIComponent(project)}/_apis/wit/wiql?$top=1&${API_VERSION}`,
+      { query: "SELECT [System.Id] FROM WorkItems WHERE [System.TeamProject] = @project" }, undefined, opts)),
+    run(() => req("GET", `${base}/_apis/projects/${encodeURIComponent(project)}/teams?$top=1&${API_VERSION}`, undefined, undefined, opts)),
+    run(() => req("POST", `${base}/_apis/IdentityPicker/Identities?api-version=7.1-preview.1`, {
+      query: "a", identityTypes: ["user"], operationScopes: ["ims", "source"],
+      options: { MinResults: 1, MaxResults: 1 }, properties: ["DisplayName"],
+    }, undefined, opts)),
+  ]);
+  return { workItems, projectTeam, identitySearch };
 }
 
 // Distinct tags seen on recent items (no dedicated tag endpoint exists for a

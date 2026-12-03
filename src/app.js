@@ -123,6 +123,37 @@ function customAlert(message, title) {
 }
 window.customAlert = customAlert;
 
+async function copyText(text){
+  try{await navigator.clipboard.writeText(text);return true;}
+  catch(_){
+    const ta=document.createElement('textarea');ta.value=text;ta.style.position='fixed';ta.style.opacity='0';
+    document.body.appendChild(ta);ta.select();let ok=false;try{ok=document.execCommand('copy');}catch(__){}
+    ta.remove();return ok;
+  }
+}
+function openBugReport(where){
+  const L=bugReportLinks(where),overlay=$('bug-overlay'),status=$('bug-status');
+  $('bug-email').value=L.draft.to;
+  $('bug-mailto').href=L.mailto;$('bug-gmail').href=L.gmail;$('bug-outlook').href=L.outlook;
+  status.textContent='';
+  const say=k=>{status.textContent=window.i18n.t(k);};
+  $('bug-copy-email').onclick=async()=>say(await copyText(L.draft.to)?'bugReport.copiedEmail':'bugReport.copyFailed');
+  $('bug-copy-text').onclick=async()=>say(await copyText(L.draft.subject+'\n\n'+L.draft.body)?'bugReport.copiedText':'bugReport.copyFailed');
+  const close=()=>{overlay.style.display='none';overlay.classList.remove('show');if(window.LayerManager)window.LayerManager.close(overlay);document.removeEventListener('keydown',onKey,true);};
+  const onKey=e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();close();}};
+  $('bug-close').onclick=close;
+  overlay.onclick=e=>{if(e.target===overlay)close();};
+  overlay.style.display='flex';overlay.classList.add('show');
+  if(window.LayerManager)window.LayerManager.open(overlay,null,{isPopover:true});
+  document.addEventListener('keydown',onKey,true);
+}
+document.addEventListener('click',e=>{
+  const a=e.target.closest&&e.target.closest('[data-bug-report]');
+  if(!a)return;
+  e.preventDefault();
+  openBugReport(a.getAttribute('data-bug-report'));
+});
+
 function customLinkPrompt(defaultText) {
   return new Promise((resolve) => {
     const overlay = $('link-overlay');
@@ -295,7 +326,7 @@ function renderViewHelp(){
   // BADGE_FIELDS_BY_VIEW entry gets a popover ("Show on nodes / cards / rows / bars").
   const hasFields=!!(BADGE_FIELDS_BY_VIEW[App.state.mode]&&BADGE_FIELDS_BY_VIEW[App.state.mode].length);
   const gear=hasFields?`<button class="vhbadge" id="vhbadge" title="${htmlEsc(window.i18n.t('viewHelp.toggleFields'))}"><ui-icon name="settings"></ui-icon></button>`:'';
-  const bugBtn=`<a class="icon-btn" href="${htmlEsc(bugReportMailto(App.state.mode))}" title="${htmlEsc(window.i18n.t('viewHelp.reportBug'))}">
+  const bugBtn=`<a class="icon-btn" href="#" data-bug-report="${htmlEsc(App.state.mode||'')}" title="${htmlEsc(window.i18n.t('viewHelp.reportBug'))}">
     <ui-icon name="bug"></ui-icon>
   </a>`;
   box.innerHTML=`<div class="vhh" id="vhh">${bugBtn}${gear}<span class="vhctrl">${collapsed?'▸':'▾'} ${htmlEsc(window.i18n.t('viewHelp.controls'))}</span></div>`+

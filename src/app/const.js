@@ -66,7 +66,7 @@ window.StateCategory = StateCategory;
 const CONTACT_EMAIL='support.ado.atlas@gmail.com';
 
 // Bug reports go by email; prefill the context we always end up asking for.
-function bugReportMailto(where){
+function bugReportDraft(where){
   const t=(k,f)=>window.i18n?window.i18n.t(k,f):f;
   let version='';try{version=chrome.runtime.getManifest().version;}catch(_){}
   const subject=t('bugReport.subject','ADO Atlas bug report')+(version?' (v'+version+')':'');
@@ -77,11 +77,20 @@ function bugReportMailto(where){
     'ADO Atlas '+version,'View: '+(where||''),
     'Language: '+(document.documentElement.lang||navigator.language),
     'Browser: '+navigator.userAgent].join('\n');
-  return 'mailto:'+CONTACT_EMAIL+'?subject='+encodeURIComponent(subject)+'&body='+encodeURIComponent(body);
+  return { to:CONTACT_EMAIL, subject, body };
+}
+function bugReportLinks(where){
+  const d=bugReportDraft(where),e=encodeURIComponent;
+  return {
+    draft:d,
+    mailto:'mailto:'+d.to+'?subject='+e(d.subject)+'&body='+e(d.body),
+    gmail:'https://mail.google.com/mail/?view=cm&fs=1&to='+e(d.to)+'&su='+e(d.subject)+'&body='+e(d.body),
+    outlook:'https://outlook.office.com/mail/deeplink/compose?to='+e(d.to)+'&subject='+e(d.subject)+'&body='+e(d.body),
+  };
 }
 
 // Forward namespace API (bare names above stay valid for current callers).
 // `$` and the mutable `typeList` are intentionally left as bare globals —
 // `$` is the universal DOM alias; `typeList` migrates to App.state later.
-App.const = { StateCategory, TYPE_COLOR, tyVar, tyColor, PRIO_COLOR, prioColor, STATE_COLOR, stateColor, STATE_ORDER, orderStates, cmpBySort, TYPES, typeNames, hexToRgb, CONTACT_EMAIL, bugReportMailto };
+App.const = { StateCategory, TYPE_COLOR, tyVar, tyColor, PRIO_COLOR, prioColor, STATE_COLOR, stateColor, STATE_ORDER, orderStates, cmpBySort, TYPES, typeNames, hexToRgb, CONTACT_EMAIL, bugReportLinks };
 

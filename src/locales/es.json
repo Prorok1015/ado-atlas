@@ -1066,5 +1066,13 @@
   "bugReport.happened": "Qué pasó:",
   "bugReport.steps": "Pasos para reproducirlo:",
   "bugReport.expected": "Qué esperabas:",
-  "bugReport.screenshot": "(Adjunta una captura de pantalla si puedes.)"
+  "bugReport.screenshot": "(Adjunta una captura de pantalla si puedes.)",
+  "bugReport.title": "Informar de un error",
+  "bugReport.intro": "Describe qué salió mal: los pasos y una captura de pantalla ayudan mucho.",
+  "bugReport.sendTo": "Enviar a",
+  "bugReport.openApp": "Abrir la app de correo",
+  "bugReport.copyText": "Copiar texto del informe",
+  "bugReport.copiedEmail": "Dirección copiada.",
+  "bugReport.copiedText": "Texto del informe copiado: pégalo en un nuevo correo.",
+  "bugReport.copyFailed": "No se pudo copiar. Selecciona el texto y cópialo manualmente."
 }
