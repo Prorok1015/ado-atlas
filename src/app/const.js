@@ -65,8 +65,23 @@ window.StateCategory = StateCategory;
 // The one place the author's contact address lives (Roadmap panel).
 const CONTACT_EMAIL='support.ado.atlas@gmail.com';
 
+// Bug reports go by email; prefill the context we always end up asking for.
+function bugReportMailto(where){
+  const t=(k,f)=>window.i18n?window.i18n.t(k,f):f;
+  let version='';try{version=chrome.runtime.getManifest().version;}catch(_){}
+  const subject=t('bugReport.subject','ADO Atlas bug report')+(version?' (v'+version+')':'');
+  const body=[t('bugReport.happened','What happened:'),'','',
+    t('bugReport.steps','Steps to reproduce:'),'1. ','',
+    t('bugReport.expected','What you expected:'),'','',
+    t('bugReport.screenshot','(Attach a screenshot if you can.)'),'','---',
+    'ADO Atlas '+version,'View: '+(where||''),
+    'Language: '+(document.documentElement.lang||navigator.language),
+    'Browser: '+navigator.userAgent].join('\n');
+  return 'mailto:'+CONTACT_EMAIL+'?subject='+encodeURIComponent(subject)+'&body='+encodeURIComponent(body);
+}
+
 // Forward namespace API (bare names above stay valid for current callers).
 // `$` and the mutable `typeList` are intentionally left as bare globals —
 // `$` is the universal DOM alias; `typeList` migrates to App.state later.
-App.const = { StateCategory, TYPE_COLOR, tyVar, tyColor, PRIO_COLOR, prioColor, STATE_COLOR, stateColor, STATE_ORDER, orderStates, cmpBySort, TYPES, typeNames, hexToRgb, CONTACT_EMAIL };
+App.const = { StateCategory, TYPE_COLOR, tyVar, tyColor, PRIO_COLOR, prioColor, STATE_COLOR, stateColor, STATE_ORDER, orderStates, cmpBySort, TYPES, typeNames, hexToRgb, CONTACT_EMAIL, bugReportMailto };
 

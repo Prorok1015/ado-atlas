@@ -1061,5 +1061,10 @@
   "setup.foot.token": "Ваш токен и рабочие элементы остаются на этом устройстве.",
   "setup.foot.oauth": "Ваш вход и рабочие элементы остаются на этом устройстве.",
   "setup.disclaimer": "ADO Atlas — независимый проект, не связанный с Microsoft и не одобренный ею.",
-  "setup.privacy": "Конфиденциальность"
+  "setup.privacy": "Конфиденциальность",
+  "bugReport.subject": "Сообщение об ошибке в ADO Atlas",
+  "bugReport.happened": "Что произошло:",
+  "bugReport.steps": "Шаги для воспроизведения:",
+  "bugReport.expected": "Что вы ожидали:",
+  "bugReport.screenshot": "(Приложите скриншот, если можете.)"
 }

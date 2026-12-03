@@ -1061,5 +1061,10 @@
   "setup.foot.token": "Tu token y tus elementos de trabajo se quedan en este dispositivo.",
   "setup.foot.oauth": "Tu sesión y tus elementos de trabajo se quedan en este dispositivo.",
   "setup.disclaimer": "ADO Atlas es un proyecto independiente, sin afiliación ni respaldo de Microsoft.",
-  "setup.privacy": "Privacidad"
+  "setup.privacy": "Privacidad",
+  "bugReport.subject": "Informe de error de ADO Atlas",
+  "bugReport.happened": "Qué pasó:",
+  "bugReport.steps": "Pasos para reproducirlo:",
+  "bugReport.expected": "Qué esperabas:",
+  "bugReport.screenshot": "(Adjunta una captura de pantalla si puedes.)"
 }

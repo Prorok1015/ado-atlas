@@ -992,5 +992,10 @@
   "setup.foot.token": "[!Your token and work items stay on this device.!]",
   "setup.foot.oauth": "[!Your sign-in and work items stay on this device.!]",
   "setup.disclaimer": "[!ADO Atlas is an independent project, not affiliated with or endorsed by Microsoft.!]",
-  "setup.privacy": "[!Privacy!]"
+  "setup.privacy": "[!Privacy!]",
+  "bugReport.subject": "[!ADO Atlas bug report!]",
+  "bugReport.happened": "[!What happened:!]",
+  "bugReport.steps": "[!Steps to reproduce:!]",
+  "bugReport.expected": "[!What you expected:!]",
+  "bugReport.screenshot": "[!(Attach a screenshot if you can.)!]"
 }

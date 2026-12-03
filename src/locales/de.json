@@ -1061,5 +1061,10 @@
   "setup.foot.token": "Ihr Token und Ihre Work Items bleiben auf diesem Gerät.",
   "setup.foot.oauth": "Ihre Anmeldung und Ihre Work Items bleiben auf diesem Gerät.",
   "setup.disclaimer": "ADO Atlas ist ein unabhängiges Projekt und steht in keiner Verbindung zu Microsoft.",
-  "setup.privacy": "Datenschutz"
+  "setup.privacy": "Datenschutz",
+  "bugReport.subject": "ADO Atlas Fehlerbericht",
+  "bugReport.happened": "Was ist passiert:",
+  "bugReport.steps": "Schritte zum Reproduzieren:",
+  "bugReport.expected": "Was haben Sie erwartet:",
+  "bugReport.screenshot": "(Fügen Sie nach Möglichkeit einen Screenshot bei.)"
 }

@@ -295,7 +295,7 @@ function renderViewHelp(){
   // BADGE_FIELDS_BY_VIEW entry gets a popover ("Show on nodes / cards / rows / bars").
   const hasFields=!!(BADGE_FIELDS_BY_VIEW[App.state.mode]&&BADGE_FIELDS_BY_VIEW[App.state.mode].length);
   const gear=hasFields?`<button class="vhbadge" id="vhbadge" title="${htmlEsc(window.i18n.t('viewHelp.toggleFields'))}"><ui-icon name="settings"></ui-icon></button>`:'';
-  const bugBtn=`<a class="icon-btn" href="https://github.com/Prorok1015/ado-atlas/issues" target="_blank" title="${htmlEsc(window.i18n.t('viewHelp.reportBug'))}">
+  const bugBtn=`<a class="icon-btn" href="${htmlEsc(bugReportMailto(App.state.mode))}" title="${htmlEsc(window.i18n.t('viewHelp.reportBug'))}">
     <ui-icon name="bug"></ui-icon>
   </a>`;
   box.innerHTML=`<div class="vhh" id="vhh">${bugBtn}${gear}<span class="vhctrl">${collapsed?'▸':'▾'} ${htmlEsc(window.i18n.t('viewHelp.controls'))}</span></div>`+
