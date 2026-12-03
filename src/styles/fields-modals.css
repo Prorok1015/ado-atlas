@@ -1,6 +1,9 @@
 /* app.css split (parent/deps/tag fields, setup/new-item/new-sprint modals, customize, emoji + confirm/link modals, collapsed activity, column pin). Loaded in original order; concatenation reproduces the original app.css. */
 /* reusable parent field: current-parent card + searchable list (editor + New modal) */
-.prow-field{display:flex;gap:0.308rem;align-items:stretch}
+.prow-field{display:flex;gap:0.308rem;align-items:stretch;position:relative}
+/* CardPicker appends its list into this row when the markup has none; as a flex item it
+   squeezed into a column and stretched the buttons, so float it under the field instead. */
+.prow-field>.ppick{position:absolute;top:calc(100% + 0.308rem);right:0;margin-top:0;min-width:max(100%,17rem);z-index:30;box-shadow:0 0.462rem 1.692rem rgba(0,0,0,.35)}
 .pcard{flex:1;display:flex;align-items:center;gap:0.462rem;text-align:left;overflow:hidden;min-height:2.462rem;padding:0.385rem 0.692rem;min-width:0}
 /* line every panel field up with the CardPicker card (2.462rem tall) so rows align */
 #side select,#side>input,#side .row input,#newitem-box select,#newitem-box input,#child_form input,#child_form select,#link-box input{min-height:2.462rem}
