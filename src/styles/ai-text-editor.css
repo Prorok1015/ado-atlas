@@ -2,7 +2,8 @@
 
 .ai-text-editor-popover {
   position: fixed;
-  width: 160px;
+  min-width: 160px;
+  max-width: 260px;
   background: rgba(30, 30, 30, 0.75);
   backdrop-filter: blur(10px) saturate(180%);
   -webkit-backdrop-filter: blur(10px) saturate(180%);
@@ -27,6 +28,16 @@ body.light .ai-text-editor-popover {
   gap: 2px;
 }
 
+.ai-editor-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 12px;
+  font-size: 0.8rem;
+  color: var(--txt);
+}
+
 .ai-editor-btn {
   background: transparent;
   border: none;
@@ -43,9 +54,12 @@ body.light .ai-text-editor-popover {
   gap: 8px;
   transition: background 0.15s ease, color 0.15s ease;
   width: 100%;
+  white-space: nowrap;
 }
 
-.ai-editor-btn:hover {
+.ai-editor-btn:hover,
+.ai-editor-btn:focus-visible {
+  outline: none;
   background: rgba(168, 85, 247, 0.12);
   color: var(--accent, #a855f7);
 }

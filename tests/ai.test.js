@@ -27,6 +27,7 @@ require("../src/ai/prompts/search-prompt.js");
 require("../src/ai/prompts/summarize-prompt.js");
 require("../src/ai/ai-search-service.js");
 require("../src/ai/ai-summarizer.js");
+require("../src/ai/ai-text-editor.js");
 
 let pass = 0, fail = 0;
 
@@ -744,6 +745,49 @@ test("CustomCloudProvider always calls the official host, ignoring a stored endp
     "https://api.openai.com/v1/chat/completions",
     "https://generativelanguage.googleapis.com/v1/models/m:generateContent"
   ]);
+});
+
+test("AITextEditor prompts: each mode has its own instruction, text is passed verbatim inside the nonce block", () => {
+  const E = global.AITextEditor;
+  const text = "> quote with List<T> & stuff";
+  const seen = new Set();
+  for (const mode of ["fix", "professional", "expand", "summarize", "translate"]) {
+    const { system, user } = E._buildPrompt(mode, text, { lang: "en", nonce: "n0nce" });
+    assert.strictEqual(user, "<data-block-n0nce>\n" + text + "\n</data-block-n0nce>");
+    assert.ok(system.includes("<data-block-n0nce>"));
+    seen.add(system.split(".")[0]);
+  }
+  assert.strictEqual(seen.size, 5);
+  assert.throws(() => E._buildPrompt("bogus", "x"));
+});
+
+test("AITextEditor translate targets the UI language, falling back to English", () => {
+  const E = global.AITextEditor;
+  assert.ok(/to German\. If it is already in German, translate it to English/.test(E._buildPrompt("translate", "x", { lang: "de" }).system));
+  assert.ok(/to Russian/.test(E._buildPrompt("translate", "x", { lang: "ru" }).system));
+  assert.ok(/to English\. If it is already in English, return it unchanged/.test(E._buildPrompt("translate", "x", { lang: "pseudo" }).system));
+  assert.ok(/Keep the language/.test(E._buildPrompt("fix", "x", { lang: "de" }).system));
+});
+
+test("AITextEditor cleans fenced output and keeps the selection's surrounding whitespace", () => {
+  const E = global.AITextEditor;
+  assert.strictEqual(E._cleanResult("```markdown\nHello **x**\n```"), "Hello **x**");
+  assert.strictEqual(E._cleanResult("  plain\n"), "plain");
+  assert.strictEqual(E._cleanResult(null), "");
+  assert.strictEqual(E._preserveWhitespace("  teh word\n", "the word"), "  the word\n");
+  assert.strictEqual(E._preserveWhitespace("word", "Word"), "Word");
+});
+
+test("AITextEditor menu opens below the anchor, flips above near the bottom, clamps to the viewport", () => {
+  const pos = global.AITextEditor._computeMenuPosition;
+  const vp = { width: 1000, height: 800 }, size = { width: 160, height: 170 };
+  assert.deepStrictEqual(pos({ left: 300, right: 324, top: 100, bottom: 140 }, size, vp), { left: 300, top: 146 });
+  assert.deepStrictEqual(pos({ left: 300, right: 324, top: 700, bottom: 740 }, size, vp), { left: 300, top: 524 });
+  // right edge: clamped so the whole menu stays visible
+  assert.strictEqual(pos({ left: 990, right: 1000, top: 100, bottom: 120 }, size, vp).left, 1000 - 160 - 8);
+  // too little room on either side: stays inside the viewport
+  const tiny = pos({ left: 10, right: 20, top: 90, bottom: 110 }, size, { width: 400, height: 200 });
+  assert.ok(tiny.top >= 8 && tiny.top <= 200 - 170 - 8);
 });
 
 (async () => {
