@@ -3,7 +3,9 @@
 .prow-field{display:flex;gap:0.308rem;align-items:stretch;position:relative}
 /* CardPicker appends its list into this row when the markup has none; as a flex item it
    squeezed into a column and stretched the buttons, so float it under the field instead. */
-.prow-field>.ppick{position:absolute;top:calc(100% + 0.308rem);right:0;margin-top:0;min-width:max(100%,17rem);z-index:30;box-shadow:0 0.462rem 1.692rem rgba(0,0,0,.35)}
+.prow-field>.ppick{position:absolute;top:calc(100% + 0.308rem);left:0;right:0;margin-top:0;z-index:30;box-shadow:0 0.462rem 1.692rem rgba(0,0,0,.35)}
+/* Assigned sits in a narrow column at the panel's right edge: grow leftwards. */
+.sgroup[data-sg="assigned"] .prow-field>.ppick{left:auto;min-width:17rem}
 .pcard{flex:1;display:flex;align-items:center;gap:0.462rem;text-align:left;overflow:hidden;min-height:2.462rem;padding:0.385rem 0.692rem;min-width:0}
 /* line every panel field up with the CardPicker card (2.462rem tall) so rows align */
 #side select,#side>input,#side .row input,#newitem-box select,#newitem-box input,#child_form input,#child_form select,#link-box input{min-height:2.462rem}
@@ -84,6 +86,8 @@ body.light #setup-box{--setup-ok:#1a7f37;--setup-err:#cf222e}
 .setup-signed .setup-hint{margin:0;flex-grow:1}
 #setup-box p.setup-foot{font-size:0.923rem;margin:0.923rem 0 0}
 #setup-box p.setup-foot+p.setup-foot{margin-top:0.231rem}
+/* The box scrolls (short windows), which would clip an absolute calendar: lay it out in flow. */
+#setup-box .drp-popover{position:static}
 /* Microsoft sign-in button: brand guidelines fix these colours per light/dark surface. */
 .ms-signin{display:flex;align-items:center;justify-content:center;gap:0.923rem;width:100%;height:3.154rem;margin-top:0.923rem;border-radius:4px;font-family:"Segoe UI",-apple-system,Roboto,sans-serif;font-size:1.154rem;font-weight:600;cursor:pointer;background:#2f2f2f;color:#fff;border:1px solid #2f2f2f}
 body.light .ms-signin{background:#fff;color:#5e5e5e;border-color:#8c8c8c}
