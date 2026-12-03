@@ -182,6 +182,35 @@
       }
     }
 
+    // Same contract as prompt(), plus options.onChunk(textSoFar) while the answer streams in.
+    async promptStream(systemPrompt, userMessage, options = {}) {
+      const api = this._getLanguageModelAPI();
+      if (!api) throw new Error("AI provider unsupported");
+      const createOptions = {
+        temperature: options.temperature !== undefined ? options.temperature : 0.2,
+        topK: options.topK !== undefined ? options.topK : 3,
+      };
+      if (options.signal) createOptions.signal = options.signal;
+      const session = await api.create(createOptions);
+      try {
+        if (typeof session.promptStreaming !== 'function') {
+          const res = await session.prompt(`System Instructions:\n${systemPrompt}\n\nUser Query:\n${userMessage}`, options.signal ? { signal: options.signal } : {});
+          if (options.onChunk) options.onChunk(res);
+          return res;
+        }
+        const stream = session.promptStreaming(`System Instructions:\n${systemPrompt}\n\nUser Query:\n${userMessage}`, options.signal ? { signal: options.signal } : {});
+        let text = '';
+        for await (const chunk of stream) {
+          // Chrome before 131 sent the whole text so far in every chunk, later versions send deltas.
+          text = chunk.startsWith(text) && text ? chunk : text + chunk;
+          if (options.onChunk) options.onChunk(text);
+        }
+        return text;
+      } finally {
+        if (typeof session.destroy === 'function') session.destroy();
+      }
+    }
+
     async promptJSON(systemPrompt, userMessage, schema, options = {}) {
       const augmentedPrompt = systemPrompt + "\n\nRespond ONLY with valid JSON matching this schema:\n" + JSON.stringify(schema);
       const raw = await this.prompt(augmentedPrompt, userMessage, options);

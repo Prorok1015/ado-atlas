@@ -558,7 +558,10 @@ async function history(wid, options) {
   return out.reverse();   // newest first
 }
 
-async function createItem({ type, title, parent, assigned, priority, iteration }) {
+// steps: Microsoft.VSTS.TCM.Steps XML (AdoLib.buildTestStepsXml); testedBy: the item this new
+// test case tests — linked from here as TestedBy-Reverse ("Tests"), which ADO shows on that item
+// as TestedBy-Forward ("Tested By"), so the source item needs no second PATCH.
+async function createItem({ type, title, parent, assigned, priority, iteration, area, steps, testedBy }) {
   if (!type || !title) throw new Error("type and title required");
   const fields = {};
   if (assigned) fields.assigned = (assigned === "me" ? (await me()) || assigned : assigned);
@@ -567,6 +570,8 @@ async function createItem({ type, title, parent, assigned, priority, iteration }
     if (Number.isFinite(n)) fields.priority = n;
   }
   if (iteration) fields.iteration = iteration;
+  if (area) fields.area = area;
+  if (steps) fields.steps = steps;
 
   const ops = [{ op: "add", path: "/fields/System.Title", value: title }];
   for (const [k, v] of Object.entries(fields)) {
@@ -578,6 +583,14 @@ async function createItem({ type, title, parent, assigned, priority, iteration }
     ops.push({
       op: "add", path: "/relations/-",
       value: { rel: "System.LinkTypes.Hierarchy-Reverse", url: `${proj}/_apis/wit/workitems/${pnat}` },
+    });
+  }
+  const tnat = testedBy != null ? AdoLib.gidNative(testedBy) : null;
+  if (tnat != null) {
+    const proj = await projUrl();
+    ops.push({
+      op: "add", path: "/relations/-",
+      value: { rel: "Microsoft.VSTS.Common.TestedBy-Reverse", url: `${proj}/_apis/wit/workitems/${tnat}` },
     });
   }
   const proj = await projUrl();

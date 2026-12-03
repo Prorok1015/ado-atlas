@@ -595,6 +595,7 @@
   "picker.openParent.title": "открыть родителя",
   "picker.parent.none": "(без родителя)",
   "picker.parent.placeholder": "Родитель…",
+  "picker.search": "поиск…  (Esc для отмены)",
   "picker.searchIdTitle": "поиск по id или заголовку…  (Esc для отмены)",
   "picker.searchPeople": "поиск людей…  (Esc для отмены)",
   "picker.searchSprints": "поиск спринтов…  (Esc для отмены)",

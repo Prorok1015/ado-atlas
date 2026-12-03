@@ -595,6 +595,7 @@
   "picker.openParent.title": "übergeordnetes Element öffnen",
   "picker.parent.none": "(kein übergeordnetes Element)",
   "picker.parent.placeholder": "Übergeordnet…",
+  "picker.search": "Suchen…  (Esc zum Abbrechen)",
   "picker.searchIdTitle": "ID oder Titel suchen…  (Esc zum Abbrechen)",
   "picker.searchPeople": "Personen suchen…  (Esc zum Abbrechen)",
   "picker.searchSprints": "Sprints suchen…  (Esc zum Abbrechen)",

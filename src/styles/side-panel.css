@@ -91,9 +91,15 @@ body.light .comment-card,body.light #child_form,body.light #comment_editor_conta
   position: static;
   padding: 0 0 0.462rem;
 }
-.shead{display:flex;align-items:center;gap:0.462rem;position:sticky;top:-0.923rem;background:var(--panel);z-index:12;padding:0.462rem 1.077rem;margin-left:-0.923rem;margin-right:-0.923rem;border-bottom:1px solid var(--line);min-height:2.615rem}
+.shead{display:flex;flex-wrap:wrap;justify-content:flex-end;row-gap:0.385rem;container-type:inline-size;align-items:center;gap:0.462rem;position:sticky;top:-0.923rem;background:var(--panel);z-index:12;padding:0.462rem 1.077rem;margin-left:-0.923rem;margin-right:-0.923rem;border-bottom:1px solid var(--line);min-height:2.615rem}
 #side.fullscreen .shead{top:-1.385rem;margin-left:-1.692rem;margin-right:-1.692rem;padding-left:1.846rem;padding-right:1.846rem;padding-top:0.769rem;padding-bottom:0.769rem;min-height:3.231rem}
-.shead .ttl{flex:1;font-size:1rem;font-weight:600;display:flex;align-items:center;gap:0.462rem;flex-wrap:wrap;min-width:0}
+.shead .ttl{flex:1 1 100%;font-size:1rem;font-weight:600;display:flex;align-items:center;gap:0.462rem;flex-wrap:nowrap;min-width:0;white-space:nowrap;overflow:hidden}
+/* the eight action buttons need ~22rem: below that they get their own row instead of squeezing the id/type/state */
+@container (min-width: 40rem){.shead .ttl{flex-basis:0}}
+.shead .ttl>*{flex:none}
+.shead .ttl .sh-type{flex:0 1 auto;min-width:1.5rem;overflow:hidden;text-overflow:ellipsis}
+.shead .ttl .sh-state{flex:0 1 auto;min-width:2rem;overflow:hidden;text-overflow:ellipsis}
+.shead .ttl .sh-rev{color:var(--muted);font-weight:400;font-size:0.846rem}
 .shead #s_desc_full.on,.shead #s_desc_full.btn.on{background:var(--accent);color:#fff;border-color:var(--accent)}
 #side.fullscreen .shead #s_desc_full{background:var(--accent);color:#fff;border-color:var(--accent)}
 #s_follow.active{color:#ffb703;background:rgba(255,183,3,0.1);border-color:#ffb703}

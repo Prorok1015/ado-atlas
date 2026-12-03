@@ -94,6 +94,8 @@
 .tlmonth{position:absolute;top:0;bottom:0;border-left:1px solid var(--line);font-size:0.846rem;font-weight:600;color:var(--txt);padding:0.308rem 0 0 0.385rem;white-space:nowrap;overflow:hidden;box-sizing:border-box}
 .tltick{position:absolute;bottom:0;height:1.308rem;border-left:1px solid var(--line);font-size:0.692rem;line-height:1.231rem;color:var(--muted);text-align:center;overflow:hidden;white-space:nowrap;box-sizing:border-box;opacity:.85}
 .tltick.we{color:#8a93a0}
+/* a centred week label sits over Thursday, which reads as the line being on Monday */
+.tltick.wk{text-align:left;padding-left:0.231rem}
 .tltick.now{color:#e74c3c;font-weight:700;opacity:1}
 .tlbody{position:relative}
 .tlgrid{position:absolute;top:0;bottom:0;z-index:0;pointer-events:none}

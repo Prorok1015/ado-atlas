@@ -27,8 +27,8 @@
   function depsArr(dir){return dir==='blocks'?depsState.blocks:depsState.blockedBy;}
   function setDepsArr(dir,arr){if(dir==='blocks')depsState.blocks=arr;else depsState.blockedBy=arr;}
 
-  const depBlockedByPicker=createCardPicker('s_deps_blockedby',{provider:depAdderProvider('blockedBy'),onChange:depPickerOnChange('blockedBy')});
-  const depBlocksPicker=createCardPicker('s_deps_blocks',{provider:depAdderProvider('blocks'),onChange:depPickerOnChange('blocks')});
+  const depBlockedByPicker=createCardPicker('s_deps_blockedby',{provider:depAdderProvider('blockedBy'),onChange:depPickerOnChange('blockedBy'),placeholderKey:'picker.searchIdTitle',placeholderText:'search id or title…  (Esc to cancel)'});
+  const depBlocksPicker=createCardPicker('s_deps_blocks',{provider:depAdderProvider('blocks'),onChange:depPickerOnChange('blocks'),placeholderKey:'picker.searchIdTitle',placeholderText:'search id or title…  (Esc to cancel)'});
 
   // Render Blocked-by / Blocks chip rows from depsState. Titles for items the tree
   // hasn't loaded resolve lazily via api.item — same pattern as the parent card.

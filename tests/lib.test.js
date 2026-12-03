@@ -404,6 +404,23 @@ test("patDaysLeft: empty/invalid -> null", () => {
   assert.strictEqual(lib.patDaysLeft("not-a-date", now), null);
 });
 
+// ---- timeline axis ----
+test("localDayUtc: local calendar day as UTC midnight, independent of the UTC date", () => {
+  const late = new Date(2026, 11, 3, 23, 30);   // local 23:30 can already be Dec 4 in UTC
+  const early = new Date(2026, 11, 3, 0, 15);   // local 00:15 can still be Dec 2 in UTC
+  assert.strictEqual(lib.localDayUtc(late), Date.UTC(2026, 11, 3));
+  assert.strictEqual(lib.localDayUtc(early), Date.UTC(2026, 11, 3));
+});
+test("timelineX: interpolates within the week/month, not snapped to its start", () => {
+  const r0 = Date.UTC(2026, 10, 1), dec3 = Date.UTC(2026, 11, 3);
+  for (const px of [26, 9, 3.3]) {
+    assert.strictEqual(lib.timelineX(r0, r0, px), 0);
+    assert.strictEqual(lib.timelineX(dec3, r0, px), Math.round(32 * px));
+    // Thursday Dec 3 is 3 days right of Monday Nov 30 at every zoom
+    assert.ok(Math.abs(lib.timelineX(dec3, r0, px) - lib.timelineX(Date.UTC(2026, 10, 30), r0, px) - 3 * px) <= 1);
+  }
+});
+
 // ---- mdToHtml (markdown-lite -> safe HTML) ----
 test("mdToHtml: valid http link -> safe anchor", () => {
   assert.ok(lib.mdToHtml("[x](https://ok.com)").includes('<a href="https://ok.com" target="_blank" rel="noopener noreferrer">x</a>'));

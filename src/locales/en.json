@@ -595,6 +595,7 @@
   "picker.openParent.title": "open parent",
   "picker.parent.none": "(no parent)",
   "picker.parent.placeholder": "Parent…",
+  "picker.search": "search…  (Esc to cancel)",
   "picker.searchIdTitle": "search id or title…  (Esc to cancel)",
   "picker.searchPeople": "search people…  (Esc to cancel)",
   "picker.searchSprints": "search sprints…  (Esc to cancel)",

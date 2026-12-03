@@ -595,6 +595,7 @@
   "picker.openParent.title": "abrir el padre",
   "picker.parent.none": "(sin elemento padre)",
   "picker.parent.placeholder": "Elemento padre…",
+  "picker.search": "buscar…  (Esc para cancelar)",
   "picker.searchIdTitle": "buscar id o título…  (Esc para cancelar)",
   "picker.searchPeople": "buscar personas…  (Esc para cancelar)",
   "picker.searchSprints": "buscar sprints…  (Esc para cancelar)",
