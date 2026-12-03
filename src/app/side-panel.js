@@ -790,7 +790,11 @@ async function openItem(id){
         placeholder: 'add acceptance criteria…',
         allowAttachments: false,
         allowMentions: true,
-        onInput: refreshDirty
+        onInput: refreshDirty,
+        emptyAction: () => window.AITextEditor ? {
+          text: window.i18n.t('ai.editor.ac.empty'), label: window.i18n.t('ai.editor.ac.writeWithAi'),
+          onClick: () => window.AITextEditor.runItemAction('acceptance', App.state.acEditor)
+        } : null
       });
     }
 

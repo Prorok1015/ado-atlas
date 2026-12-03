@@ -114,7 +114,7 @@ class MarkdownEditor {
       if (e && e.type === 'keyup') {
         // Modifier/Escape keyups (Ctrl+C, Shift…) don't change the selection: keep the bubble
         // where the mouse put it, and keep it hidden after Escape.
-        if (e.key === 'Escape') return;
+        if (e.key === 'Escape' || e.ctrlKey || e.metaKey) return;
         if (this._aiSel && this._aiSel.start === s && this._aiSel.end === end) return;
       }
       this._aiSel = { start: s, end };
@@ -152,7 +152,7 @@ class MarkdownEditor {
 
     const aiBtn = this.container.querySelector('#ai-fmt-btn');
     if (aiBtn) {
-      aiBtn.title = MD_L('md.aiEdit', 'Edit with AI');
+      aiBtn.title = MD_L('md.aiEdit', 'Edit with AI') + (/Mac|iPhone|iPad/.test(navigator.platform || '') ? ' (⌘J)' : ' (Ctrl+J)');
       aiBtn.addEventListener('mousedown', (e) => {
         e.preventDefault();
       });
@@ -204,6 +204,8 @@ class MarkdownEditor {
         else if (k === 'i') { e.preventDefault(); this.handleFormat('italic'); }
         else if (k === 'k') { e.preventDefault(); this.handleFormat('link'); }
         else if (e.key === '`') { e.preventDefault(); this.handleFormat('code'); }
+        // e.code so it works on non-Latin layouts; preventDefault also stops Chrome's Downloads shortcut.
+        else if (e.code === 'KeyJ' && !e.shiftKey && !e.altKey && window.AITextEditor) { e.preventDefault(); this.openAiMenuAtCaret(); }
       }
     });
 
@@ -358,6 +360,12 @@ class MarkdownEditor {
   }
 
   renderPreview() {
+    const empty = !this.textarea.value.trim() && typeof this.options.emptyAction === 'function' ? this.options.emptyAction() : null;
+    if (empty) {
+      this.previewDiv.innerHTML = `<div class="md-empty"><span>${htmlEsc(empty.text)}</span><button type="button" class="md-empty-btn"><ui-icon name="${htmlEsc(empty.icon || 'sparkles')}"></ui-icon>${htmlEsc(empty.label)}</button></div>`;
+      this.previewDiv.querySelector('.md-empty-btn').onclick = (e) => { e.preventDefault(); e.stopPropagation(); if (!this.textarea.disabled) empty.onClick(); };
+      return;
+    }
     let html = mdToHtml(this.textarea.value, descRenderOpts());
     // Replace src of ADO attachment URLs with a placeholder BEFORE setting innerHTML
     // to prevent the browser from firing unauthenticated requests (→ 401/500 redirect).
@@ -560,9 +568,37 @@ class MarkdownEditor {
   openAiMenu(start, end, anchor) {
     const ta = this.textarea;
     if (!window.AITextEditor || ta.disabled || ta.readOnly) return;
-    const original = ta.value.slice(start, end);
-    if (!original.trim()) return;
-    window.AITextEditor.open(original, anchor, (newText) => this.replaceRange(start, end, original, newText));
+    window.AITextEditor.open({ editor: this, start, end, anchor });
+  }
+
+  // Ctrl/Cmd+J: the selection, or the whole text when nothing is selected (like the toolbar button).
+  openAiMenuAtCaret() {
+    const ta = this.textarea;
+    const sel = ta.selectionStart !== ta.selectionEnd;
+    const s = sel ? ta.selectionStart : 0;
+    const end = sel ? ta.selectionEnd : ta.value.length;
+    this.hideSelectionIndicator();
+    const r = ta.getBoundingClientRect();
+    const c = this._caretPoint(sel ? ta.selectionEnd : ta.selectionStart);
+    const y = Math.max(r.top, Math.min(r.bottom, c.y));
+    const x = Math.max(r.left, Math.min(r.right - 40, c.x));
+    this.openAiMenu(s, end, { left: x, right: x, top: y - c.h / 2, bottom: y + c.h / 2 });
+  }
+
+  // Viewport position of a character offset, measured with an off-screen mirror of the textarea.
+  _caretPoint(pos) {
+    const ta = this.textarea, cs = getComputedStyle(ta), m = document.createElement('div');
+    for (const p of ['fontFamily', 'fontSize', 'fontWeight', 'lineHeight', 'letterSpacing', 'paddingTop', 'paddingLeft', 'paddingRight', 'borderTopWidth', 'borderLeftWidth', 'borderRightWidth', 'boxSizing', 'tabSize']) m.style[p] = cs[p];
+    Object.assign(m.style, { position: 'fixed', visibility: 'hidden', whiteSpace: 'pre-wrap', overflowWrap: 'break-word', width: ta.offsetWidth + 'px', top: '0', left: '-9999px' });
+    m.textContent = ta.value.slice(0, pos);
+    const sp = document.createElement('span');
+    sp.textContent = '\u200b';
+    m.appendChild(sp);
+    document.body.appendChild(m);
+    const r = ta.getBoundingClientRect();
+    const pt = { x: r.left + sp.offsetLeft - ta.scrollLeft, y: r.top + sp.offsetTop - ta.scrollTop + sp.offsetHeight / 2, h: sp.offsetHeight || 16 };
+    m.remove();
+    return pt;
   }
 
   // Returns false when the range no longer holds `expected` (typed over meanwhile, or another item loaded).
@@ -634,7 +670,7 @@ class MarkdownEditor {
 
   showSelectionIndicator(x, y, s, end) {
     const ta = this.textarea;
-    if (!window.AITextEditor || ta.disabled || ta.readOnly) return;
+    if (!window.AITextEditor || ta.disabled || ta.readOnly || window.AITextEditor.isOpen()) return;
     this.currentSelection = { x, y, start: s, end };
     const b = MarkdownEditor._aiBubbleEl();
     b.owner = this;

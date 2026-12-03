@@ -1310,6 +1310,25 @@ test("parseTestSteps: script / event-handler / javascript: payloads never surviv
   }
   assert.ok(!/alert\(1\)/.test(s.action), "script body is dropped");
 });
+test("buildTestStepsXml: round-trips through parseTestSteps (<, &, quotes, newlines)", () => {
+  const steps = [
+    { action: 'Open <Billing> & "Invoices"\nthen it\'s <b>bold</b>', expected: "a < b > c && d" },
+    { action: "Set up", expected: "" },
+    { action: "  ", expected: "" },
+  ];
+  const xml = lib.buildTestStepsXml(steps);
+  assert.ok(/^<steps id="0" last="3"><step id="2" type="ValidateStep">/.test(xml), xml);
+  assert.ok(xml.includes('<step id="3" type="ActionStep">'), "no expected result = ActionStep");
+  assert.ok(!/<(b|script|Billing)\b/i.test(xml.replace(/<\/?(steps|step|parameterizedString|description)\b[^>]*>/g, "")), "text is never raw markup in the XML");
+  const back = lib.parseTestSteps(xml);
+  assert.strictEqual(back.length, 2, "blank steps are dropped");
+  assert.deepStrictEqual(back.map(s => [lib.htmlToText(s.action), lib.htmlToText(s.expected)]), [
+    ['Open <Billing> & "Invoices"\nthen it\'s <b>bold</b>', "a < b > c && d"],
+    ["Set up", ""],
+  ]);
+  assert.ok(!/<b>/.test(back[0].action), "a tag typed as text stays text");
+  assert.strictEqual(lib.buildTestStepsXml([]), '<steps id="0" last="1"></steps>');
+});
 test("parseTestSteps: empty / missing / non-string input", () => {
   assert.deepStrictEqual(lib.parseTestSteps(""), []);
   assert.deepStrictEqual(lib.parseTestSteps(null), []);

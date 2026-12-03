@@ -805,15 +805,15 @@
       const v = String(t == null ? "" : t).replace(/\r\n?/g, "\n").trim();
       return v ? "<DIV><P>" + htmlEsc(v).replace(/\n/g, "<BR/>") + "</P></DIV>" : "";
     };
-    let id = 1;
+    let n = 1;
     const body = (steps || []).filter(s => s && (String(s.action || "").trim() || String(s.expected || "").trim())).map(s => {
-      id++;
+      n++;
       const expected = para(s.expected);
-      return `<step id="${id}" type="${expected ? "ValidateStep" : "ActionStep"}">`
+      return `<step id="${n}" type="${expected ? "ValidateStep" : "ActionStep"}">`
         + `<parameterizedString isformatted="true">${xmlEsc(para(s.action))}</parameterizedString>`
         + `<parameterizedString isformatted="true">${xmlEsc(expected)}</parameterizedString><description/></step>`;
     }).join("");
-    return `<steps id="0" last="${id}">${body}</steps>`;
+    return `<steps id="0" last="${n}">${body}</steps>`;
   }
 
   // ---- OAuth (Microsoft Entra ID) URL/encoding helpers ----

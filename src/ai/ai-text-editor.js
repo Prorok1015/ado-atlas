@@ -3,7 +3,7 @@
 // shows a result before anything is written (edit / acceptance criteria / test steps / titles).
 // Pure logic lives in ai-edit-lib.js (AIEditLib). Reads at call time: aiProviderRegistry,
 // LayerManager, AISettingsDialog, checkAiCloudConsent, AdoLib, App.state/App.prefs/App.backend,
-// api, typeList, canCreateItem, setStatus, withLoad, recordCreateUndo, refresh, openItem,
+// api, typeList, canCreateItem, setStatus, withLoad, refresh, openItem,
 // denyOnForbidden. Loads after ai-edit-lib.js and the providers.
 (function (global) {
   'use strict';
@@ -77,9 +77,15 @@
     return { short, model: cfg.modelName || ai.displayName || short, cloud: true };
   }
 
-  function hasTestCaseType() {
+  // typeList skips hidden types, and "Test Case" is one in the stock processes, so ask ADO.
+  async function testCaseTypeAvailable() {
     const list = typeof typeList !== 'undefined' && Array.isArray(typeList) ? typeList : [];
-    return list.some(t => t && t.name === K().TEST_CASE_TYPE);
+    if (list.some(t => t && t.name === K().TEST_CASE_TYPE)) return true;
+    try {
+      return typeof api !== 'undefined' && api.hasWorkItemType ? await api.hasWorkItemType(K().TEST_CASE_TYPE) : true;
+    } catch (_) {
+      return true;   // unknown: let the create call report the real error
+    }
   }
 
   // The side-panel work item the editor belongs to, or null (comment editors elsewhere, no item).
@@ -167,12 +173,32 @@
     if (!isOpen()) return;
     if (popEl.contains(e.target) || subEl.contains(e.target)) return;
     if (e.target.closest && e.target.closest('.ai-selection-indicator, #ai-fmt-btn')) return;
-    closeMenu(false);
+    closeMenu();
   }
+  // The menu follows its editor when an ancestor scrolls; it closes once the anchor leaves the
+  // viewport, or on resize.
   function onViewportChange(e) {
     if (!isOpen()) return;
-    if (e && e.target && e.target.nodeType === 1 && (popEl.contains(e.target) || subEl.contains(e.target))) return;
-    closeMenu(false);
+    if (e && e.type === 'scroll') {
+      if (e.target && e.target.nodeType === 1 && (popEl.contains(e.target) || subEl.contains(e.target))) return;
+      const ta = ctx && ctx.editor.textarea;
+      if (ta && ta.isConnected && e.target !== ta) {
+        const top = ta.getBoundingClientRect().top;
+        const dy = top - ctx.taTop;
+        if (Math.abs(dy) < 1) return;
+        ctx.taTop = top;
+        const a = ctx.anchor;
+        ctx.anchor = { left: a.left, right: a.right, top: a.top + dy, bottom: a.bottom + dy };
+        if (ctx.anchor.bottom > 0 && ctx.anchor.top < window.innerHeight) {
+          closeSub(false);
+          popEl.style.top = `${Math.round(parseFloat(popEl.style.top) + dy)}px`;
+          return;
+        }
+      } else if (ta && e.target === ta) {
+        return;
+      }
+    }
+    closeMenu();
   }
 
   function place(el, anchorRect) {
@@ -201,15 +227,12 @@
     }
   }
 
-  // refocus=false when the click went somewhere else on purpose.
-  function closeMenu(refocus = true) {
+  function closeMenu() {
     openToken++;
     closeSub(false);
     if (shown(popEl)) {
       popEl.style.display = 'none';
-      const active = document.activeElement;
       if (window.LayerManager) window.LayerManager.close(popEl);   // restores focus to the trigger
-      if (!refocus && active && popEl.contains(active)) active.blur();
     }
     ctx = null;
   }
@@ -253,7 +276,7 @@
       const rows = [];
       if (item.acEditor) rows.push(menuItem({ act: 'acceptance', icon: ITEM_ACTIONS.acceptance.icon, label: L(ITEM_ACTIONS.acceptance.key, ITEM_ACTIONS.acceptance.label) }));
       if (K().canWriteTestSteps(item.type)) {
-        const noType = !hasTestCaseType();
+        const noType = ctx.hasTestCase === false;
         rows.push(menuItem({ act: 'testSteps', icon: ITEM_ACTIONS.testSteps.icon, label: L(ITEM_ACTIONS.testSteps.key, ITEM_ACTIONS.testSteps.label), disabled: noType,
           hint: noType ? L('ai.editor.steps.noType', 'This project has no “Test Case” work item type.') : '' }));
       }
@@ -319,7 +342,7 @@
 
   function activate(b) {
     const act = b.dataset.act;
-    if (act === 'settings') { closeMenu(false); if (window.AISettingsDialog) window.AISettingsDialog.open(); return; }
+    if (act === 'settings') { closeMenu(); if (window.AISettingsDialog) window.AISettingsDialog.open(); return; }
     if (act === 'translate') { openSub(); return; }
     if (act === 'recent') {
       const r = prefJson('aiRecentPrompts', [])[+b.dataset.i];
@@ -365,7 +388,7 @@
       if (b && +b.dataset.i !== subState.idx) { subState.idx = +b.dataset.i; markSub(); }
     };
     subEl.style.visibility = 'hidden';
-    subEl.style.display = 'block';
+    subEl.style.display = 'flex';
     const m = popEl.getBoundingClientRect(), t = trig.getBoundingClientRect();
     const w = subEl.offsetWidth, h = subEl.offsetHeight;
     let left = m.right + 4;
@@ -450,7 +473,7 @@
       if (!b) return;
       e.preventDefault();
       if (b.dataset.setup === 'cloud') {
-        closeMenu(false);
+        closeMenu();
         if (window.AISettingsDialog) window.AISettingsDialog.open();
       } else {
         enableOnDevice(b, onReady);
@@ -460,7 +483,12 @@
 
   async function enableOnDevice(btn, onReady) {
     const msgEl = popEl.querySelector('.ai-opt-msg');
-    const say = (t, err) => { msgEl.textContent = t; msgEl.classList.toggle('err', !!err); };
+    const say = (t, err) => {
+      msgEl.textContent = t;
+      msgEl.classList.toggle('err', !!err);
+      const over = popEl.getBoundingClientRect().bottom - (window.innerHeight - VIEW_MARGIN);
+      if (over > 0) popEl.style.top = `${Math.max(VIEW_MARGIN, parseFloat(popEl.style.top) - over)}px`;
+    };
     const token = openToken;
     const reg = global.aiProviderRegistry;
     const chromeAi = reg ? reg.getAll().find(p => p.id === CHROME_ID) : null;
@@ -490,7 +518,7 @@
   // Shows the setup card at `anchorRect`; resolves once a provider is usable (or never).
   function showSetup(anchorRect, onReady) {
     ensureDom();
-    closeMenu(false);
+    closeMenu();
     const token = ++openToken;
     renderSetup(ai => {
       if (token !== openToken) return;
@@ -504,14 +532,19 @@
   async function open(c) {
     if (!c || !c.editor) return;
     ensureDom();
-    closeMenu(false);
+    closeMenu();
     const token = ++openToken;
     const ta = c.editor.textarea;
     const next = { editor: c.editor, start: c.start, end: c.end, original: ta.value.slice(c.start, c.end), anchor: toRect(c.anchor) };
     next.item = itemContext(c.editor);
     if (!next.original.trim() && !next.item) return;
+    next.taTop = ta.getBoundingClientRect().top;
+    const tcCheck = next.item && K().canWriteTestSteps(next.item.type) ? testCaseTypeAvailable() : null;
     const { ai, usable } = await resolveProvider();
     if (token !== openToken) return;
+    const dy = ta.getBoundingClientRect().top - next.taTop;   // scrolled while waiting
+    next.taTop += dy;
+    next.anchor = { ...next.anchor, top: next.anchor.top + dy, bottom: next.anchor.bottom + dy };
     ctx = next;
     if (!usable) {
       renderSetup(readyAi => {
@@ -526,6 +559,16 @@
     }
     renderMenu(ai);
     showPop(ctx.anchor);
+    if (tcCheck) tcCheck.then(v => {
+      if (token !== openToken || !ctx) return;
+      ctx.hasTestCase = v;
+      const b = popEl.querySelector('[data-act="testSteps"]');
+      if (v === false && b) {
+        b.setAttribute('aria-disabled', 'true');
+        b.querySelector('.ai-item-l').insertAdjacentHTML('beforeend', `<small>${esc(L('ai.editor.steps.noType', 'This project has no “Test Case” work item type.'))}</small>`);
+        if (document.activeElement === b) focusMenuItem(0);
+      }
+    });
     setTimeout(() => {
       if (token !== openToken) return;
       const ask = popEl.querySelector('.ai-ask-in');
@@ -578,7 +621,7 @@
     card = {
       el, kind, editor: c.editor, start: c.start, end: c.end, original: c.original || '',
       mode: o.mode || kind, target: o.target, instruction: o.instruction || '',
-      item, itemId: item ? item.id : null, attempt: 0, refine: null, result: '', tab: null, run: null, ai: null,
+      item, itemId: item ? item.id : null, hasTestCase: c.hasTestCase, attempt: 0, refine: null, result: '', tab: null, run: null, ai: null,
     };
     el.setAttribute('aria-label', cardTitle(card));
     el.innerHTML = `<div class="ai-card-h"><ui-icon name="${KIND_META[kind].icon}" class="ai-card-ic"></ui-icon><span class="ai-card-t"></span><span class="ai-tabs" role="tablist"></span><span class="ai-card-r"></span></div>`
@@ -639,7 +682,7 @@
       if (card !== c || c.run !== myRun) return;
       if (!usable) {
         const r = c.el.getBoundingClientRect();
-        showSetup({ left: r.left + 12, right: r.left + 12, top: r.top, bottom: r.top + 24 }, () => { closeMenu(false); if (card === c) runCard(c); });
+        showSetup({ left: r.left + 12, right: r.left + 12, top: r.top, bottom: r.top + 24 }, () => { closeMenu(); if (card === c) runCard(c); });
         renderError(c, L('ai.editor.setup.title', 'Choose an AI model to use these actions'));
         return;
       }
@@ -670,7 +713,7 @@
       }
       if (card !== c || c.run !== myRun) return;
       finishClock(c);
-      renderDone(c, raw);
+      await renderDone(c, raw);
     } catch (err) {
       if (card !== c || c.run !== myRun) return;
       finishClock(c);
@@ -740,12 +783,14 @@
     if (p) p.focus({ preventScroll: true });
   }
 
-  function renderDone(c, raw) {
+  async function renderDone(c, raw) {
     c.el.classList.remove('running');
     if (c.kind === 'edit') renderEditResult(c, raw);
     else if (c.kind === 'acceptance') renderAcceptance(c, raw);
-    else if (c.kind === 'testSteps') renderTestSteps(c, raw);
+    else if (c.kind === 'testSteps') await renderTestSteps(c, raw);
     else if (c.kind === 'title') renderTitles(c, raw);
+    if (card !== c) return;
+    c.el.scrollIntoView({ block: 'nearest' });
     focusPrimary(c);
   }
 
@@ -819,7 +864,7 @@
     const on = checklistOn();
     const md = K().formatCriteria(c.result, on);
     const b = bodyEl(c);
-    b.innerHTML = '<div class="ai-md mdview"></div>'
+    b.innerHTML = '<div class="ai-md"></div>'
       + `<label class="ai-chk"><input type="checkbox" data-card="checklist"${on ? ' checked' : ''}> ${esc(L('ai.editor.ac.checklist', 'Use a checklist (- [ ]) so items can be ticked off'))}</label>`;
     const view = b.firstChild;
     if (global.AdoLib && AdoLib.mdToHtml) view.innerHTML = AdoLib.mdToHtml(md, { allowImages: false });
@@ -831,10 +876,10 @@
     const ac = global.App && App.state ? App.state.acEditor : null;
     if (!ac || !ac.textarea.isConnected) { cardNote(c, L('ai.editor.ac.unavailable', 'This work item has no acceptance criteria field.'), true); return; }
     const text = K().formatCriteria(c.result, checklistOn());
-    const cur = ac.value;
+    const existing = ac.value;
     let ok;
-    if (!cur.trim()) ok = ac.replaceRange(0, cur.length, cur, text);
-    else ok = ac.replaceRange(cur.length, cur.length, '', (cur.endsWith('\n') ? '\n' : '\n\n') + text);
+    if (!existing.trim()) ok = ac.replaceRange(0, existing.length, existing, text);
+    else ok = ac.replaceRange(existing.length, existing.length, '', (existing.endsWith('\n') ? '\n' : '\n\n') + text);
     if (ok === false) { cardNote(c, L('ai.editor.stale', 'The text changed while AI was working, so nothing was replaced.'), true); return; }
     discardCard(false);
     ac.container.scrollIntoView({ block: 'nearest' });
@@ -842,7 +887,7 @@
   }
 
   // ---- test steps kind ----
-  function renderTestSteps(c, raw) {
+  async function renderTestSteps(c, raw) {
     let parsed;
     try { parsed = K().parseTestStepsResponse(raw); }
     catch (_) { renderError(c, L('ai.editor.steps.unreadable', 'The AI answer could not be read as test steps. Try again.')); return; }
@@ -855,7 +900,9 @@
       + `<button type="button" class="ai-btn ghost ai-add-row" data-card="addRow"><ui-icon name="plus"></ui-icon> ${esc(L('ai.editor.steps.addRow', 'Add step'))}</button>`;
     b.querySelector('.ai-steps-title-in').value = c.stepsTitle;
     b.querySelectorAll('tbody tr').forEach((tr, i) => fillRow(tr, c.steps[i]));
-    const noType = !hasTestCaseType();
+    if (c.hasTestCase == null) c.hasTestCase = await testCaseTypeAvailable();
+    if (card !== c) return;
+    const noType = c.hasTestCase === false;
     const noRight = typeof canCreateItem !== 'undefined' && canCreateItem === false;
     actsEl(c).innerHTML = btn('createTc', esc(L('ai.editor.steps.create', 'Create test case')), 'primary', noType || noRight ? ' disabled' : '')
       + btn('copySteps', esc(L('ai.editor.steps.copy', 'Copy as table')))
@@ -907,9 +954,7 @@
     button.textContent = L('ai.editor.steps.creating', 'Creating…');
     const run = async () => {
       const src = await api.item(c.itemId);
-      const body = { type: K().TEST_CASE_TYPE, title, area: src.area, iteration: src.iteration, steps: AdoLib.buildTestStepsXml(steps), testedBy: c.itemId };
-      const r = await api.createItem(body);
-      return { r, body };
+      return api.createItem({ type: K().TEST_CASE_TYPE, title, area: src.area, iteration: src.iteration, steps: AdoLib.buildTestStepsXml(steps), testedBy: c.itemId });
     };
     let res;
     try {
@@ -922,8 +967,8 @@
       if (!handled) cardNote(c, L('ai.editor.failed', 'AI request failed: {error}', { error: e.message }), true);
       return;
     }
-    const newId = res.r.id;
-    if (typeof global.recordCreateUndo === 'function') global.recordCreateUndo(newId, res.body);
+    const newId = res.id;
+    // No undo entry: ADO refuses the work-item DELETE for test artifacts (Test Management API only).
     const msg = L('ai.editor.steps.created', 'Created test case #{id}.', { id: nid(newId) });
     notify(msg);
     if (typeof global.refresh === 'function') global.refresh();
@@ -1056,7 +1101,7 @@
   function runItemAction(kind, editor) {
     if (!editor || !ITEM_ACTIONS[kind]) return;
     ensureDom();
-    closeMenu(false);
+    closeMenu();
     const c = { editor, start: 0, end: 0, original: '', item: itemContext(editor) };
     if (!c.item) return;
     if (kind === 'userStory') openCard('edit', c, { mode: 'userStory' });
@@ -1064,7 +1109,7 @@
   }
 
   function close() {
-    closeMenu(false);
+    closeMenu();
   }
 
   global.AITextEditor = {
