@@ -10,6 +10,7 @@
 - **AI editor** — select text in a description or comment: fix grammar, make it professional, shorten, expand, translate, or type your own instruction. Results open in a preview with highlighted changes before anything is replaced.
 - **AI for work items** — write test steps from a story (creates a linked test case), write acceptance criteria, rewrite as a user story, suggest a title.
 - **AI search (beta), redesigned** — shows how your request was understood as removable conditions, flags values that don't exist in your project with a one-click fix, shows the match count before applying, and can be refined. Runs in the background if you minimize it; open it with Ctrl/Cmd+Shift+F.
+- **AI summary, redesigned** — opens as a card at the top of the side panel, streams as it writes, skips empty sections, and tells you when the item changed after the summary.
 - **Assignee search across the organization**, not just your team.
 - **Report a bug** — send a prefilled report by email, Gmail or Outlook, or copy it.
 
