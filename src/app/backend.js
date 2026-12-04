@@ -142,8 +142,11 @@
     meta: { id: 'ado', label: 'Azure DevOps' },
   };
 
+  // Additive only: overwriting api.oauthSignIn with the provider wrapper made it call itself.
   if (global.api && global.AdoProvider) {
-    Object.assign(global.api, global.AdoProvider);
+    for (const [key, value] of Object.entries(global.AdoProvider)) {
+      if (!(key in global.api)) global.api[key] = value;
+    }
   }
 
   // register() already makes ADO the default; persisting here would overwrite the

@@ -225,14 +225,10 @@
     if (!clientId || clientId === 'YOUR_ADO_CLIENT_ID') {
       throw new Error('Application (client) ID is required.');
     }
-    const fn = (typeof oauthSignIn === 'function') ? oauthSignIn : (global.oauthSignIn || null);
-    if (typeof fn === 'function' && fn !== AdoProvider.oauthSignIn) {
-      return await fn(clientId, tenant);
-    }
-    if (global.api && typeof global.api.oauthSignIn === 'function') {
-      return await global.api.oauthSignIn(clientId, tenant);
-    }
-    throw new Error('ADO OAuth API is not loaded.');
+    // The http-auth.js global, not api.oauthSignIn, which may be this wrapper.
+    const signIn = global.oauthSignIn;
+    if (typeof signIn !== 'function' || signIn === oauthSignIn) throw new Error('ADO OAuth API is not loaded.');
+    return await signIn(clientId, tenant);
   }
 
   const AdoProvider = {
