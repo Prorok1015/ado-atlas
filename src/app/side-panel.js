@@ -318,8 +318,8 @@ async function loadTimeline(id){
   hdr.style.alignItems = 'center';
   hdr.style.width = '100%';
   
-  hdr.innerHTML = `<span style="font-weight:500; font-size:0.846rem; color:var(--muted); display:flex; align-items:center; gap:4px;"><ui-icon name="clock"></ui-icon> time in state</span>` +
-    `<button class="stime-toggle-btn" title="Toggle view">${currentView === 'bar' ? '<ui-icon name="list"></ui-icon> List' : '<ui-icon name="bar-chart"></ui-icon> Bar'}</button>`;
+  hdr.innerHTML = `<span style="font-weight:500; font-size:0.846rem; color:var(--muted); display:flex; align-items:center; gap:4px;"><ui-icon name="clock"></ui-icon> ${htmlEsc(window.i18n.t('side.timeInState.title'))}</span>` +
+    `<button class="stime-toggle-btn" title="${htmlEsc(window.i18n.t('side.timeInState.toggle'))}">${currentView === 'bar' ? '<ui-icon name="list"></ui-icon> ' + htmlEsc(window.i18n.t('side.timeInState.list')) : '<ui-icon name="bar-chart"></ui-icon> ' + htmlEsc(window.i18n.t('side.timeInState.bar'))}</button>`;
   
   hdr.querySelector('.stime-toggle-btn').onclick = () => {
     App.prefs.set('timelineView', currentView === 'bar' ? 'list' : 'bar');
@@ -560,7 +560,7 @@ function renderSidebarHeader(d) {
   hdr.innerHTML=`<i class="dot" style="background:${tyColor(d.type)}"></i><span class="sh-id">#${App.backend.nid(d.id)}</span>`+
     `<span class="sh-type" title="${htmlEsc(d.type)}">${htmlEsc(d.type)}</span>`+
     `<span class="sbadge sh-state" title="${htmlEsc(d.state)}" style="background:${stateColor(d.state)}">${htmlEsc(d.state)}</span>`+
-    `<span id="s_rev" class="sh-rev">${d.rev ? 'rev' + d.rev : ''}</span>`;
+    `<span id="s_rev" class="sh-rev">${d.rev ? htmlEsc(window.i18n.t('side.rev',{rev:d.rev})) : ''}</span>`;
 }
 
 // Read-only Test Case steps table. Cell HTML comes from AdoLib.parseTestSteps (escape-first
@@ -769,8 +769,8 @@ async function openItem(id){
       side.appendChild(div);
 
       App.state.descEditor = new MarkdownEditor('editor_desc_container', {
-        label: refNames.has("Microsoft.VSTS.TCM.ReproSteps") ? 'Repro Steps' : 'Description',
-        placeholder: 'add description…',
+        label: window.i18n.t(refNames.has("Microsoft.VSTS.TCM.ReproSteps") ? 'side.field.reproSteps' : 'side.field.description'),
+        placeholder: window.i18n.t('side.desc.placeholder'),
         allowAttachments: true,
         allowMentions: true,
         onInput: refreshDirty
@@ -786,8 +786,8 @@ async function openItem(id){
       side.appendChild(div);
 
       App.state.acEditor = new MarkdownEditor('editor_ac_container', {
-        label: 'Acceptance Criteria',
-        placeholder: 'add acceptance criteria…',
+        label: window.i18n.t('side.field.acceptance'),
+        placeholder: window.i18n.t('side.ac.placeholder'),
         allowAttachments: false,
         allowMentions: true,
         onInput: refreshDirty,
@@ -813,7 +813,7 @@ async function openItem(id){
       const div = document.createElement('div');
       div.className = 'sgroup';
       div.dataset.sg = 'area';
-      div.innerHTML = `<label>Area Path</label><input id="s_area">`;
+      div.innerHTML = `<label>${htmlEsc(window.i18n.t('side.field.areaPath'))}</label><input id="s_area">`;
       const input = div.querySelector('input');
       input.addEventListener('input', refreshDirty);
       input.addEventListener('change', () => quickSave('area'));
@@ -825,7 +825,7 @@ async function openItem(id){
       const div = document.createElement('div');
       div.className = 'sgroup';
       div.dataset.sg = 'storypoints';
-      div.innerHTML = `<label>Story Points</label><input id="s_storypoints" type="text">`;
+      div.innerHTML = `<label>${htmlEsc(window.i18n.t('side.field.storyPoints'))}</label><input id="s_storypoints" type="text">`;
       const input = div.querySelector('input');
       input.addEventListener('input', refreshDirty);
       input.addEventListener('change', () => quickSave('storypoints'));
@@ -838,10 +838,10 @@ async function openItem(id){
       div.className = 'sgroup';
       div.dataset.sg = 'remaining';
       div.innerHTML = `
-        <label>Remaining</label>
+        <label>${htmlEsc(window.i18n.t('side.field.remaining'))}</label>
         <div class="time-input-wrap">
-          <input id="s_remaining" type="text" placeholder="e.g. 4h">
-          <span class="time-hint-icon" title="Supports math expressions: h (hours), d (days = 8h), w (weeks = 40h), e.g. 1d + 4h"><ui-icon name="clock"></ui-icon></span>
+          <input id="s_remaining" type="text" placeholder="${htmlEsc(window.i18n.t('side.time.eg4h'))}">
+          <span class="time-hint-icon" title="${htmlEsc(window.i18n.t('side.time.hint'))}"><ui-icon name="clock"></ui-icon></span>
           <div id="s_remaining_preview" class="time-preview-text"></div>
         </div>
       `;
@@ -869,10 +869,10 @@ async function openItem(id){
       div.className = 'sgroup';
       div.dataset.sg = 'completed';
       div.innerHTML = `
-        <label>Completed</label>
+        <label>${htmlEsc(window.i18n.t('side.field.completed'))}</label>
         <div class="time-input-wrap">
-          <input id="s_completed" type="text" placeholder="e.g. 2d">
-          <span class="time-hint-icon" title="Supports math expressions: h (hours), d (days = 8h), w (weeks = 40h), e.g. 1d + 4h"><ui-icon name="clock"></ui-icon></span>
+          <input id="s_completed" type="text" placeholder="${htmlEsc(window.i18n.t('side.time.eg2d'))}">
+          <span class="time-hint-icon" title="${htmlEsc(window.i18n.t('side.time.hint'))}"><ui-icon name="clock"></ui-icon></span>
           <div id="s_completed_preview" class="time-preview-text"></div>
         </div>
       `;
@@ -902,14 +902,14 @@ async function openItem(id){
       const elId = 's_activity_field';
       
       div.innerHTML = `
-        <label>Activity</label>
+        <label>${htmlEsc(window.i18n.t('side.field.activity'))}</label>
         <div style="position:relative; width:100%">
           <input type="hidden" id="${elId}">
           <div class="prow-field">
-            <button type="button" class="btn pcard" id="${elId}_card" title="click to change value"></button>
+            <button type="button" class="btn pcard" id="${elId}_card" title="${htmlEsc(window.i18n.t('picker.changeValue.title'))}"></button>
           </div>
           <div id="${elId}_pick" class="ppick" style="display:none">
-            <input id="${elId}_search" class="psearch" placeholder="search options…  (Esc to cancel)" autocomplete="off">
+            <input id="${elId}_search" class="psearch" placeholder="${htmlEsc(window.i18n.t('picker.searchOptions'))}" autocomplete="off">
             <div id="${elId}_results" class="presults"></div>
           </div>
         </div>
@@ -932,14 +932,14 @@ async function openItem(id){
       const elId = 's_risk';
       
       div.innerHTML = `
-        <label>Risk</label>
+        <label>${htmlEsc(window.i18n.t('side.field.risk'))}</label>
         <div style="position:relative; width:100%">
           <input type="hidden" id="${elId}">
           <div class="prow-field">
-            <button type="button" class="btn pcard" id="${elId}_card" title="click to change value"></button>
+            <button type="button" class="btn pcard" id="${elId}_card" title="${htmlEsc(window.i18n.t('picker.changeValue.title'))}"></button>
           </div>
           <div id="${elId}_pick" class="ppick" style="display:none">
-            <input id="${elId}_search" class="psearch" placeholder="search options…  (Esc to cancel)" autocomplete="off">
+            <input id="${elId}_search" class="psearch" placeholder="${htmlEsc(window.i18n.t('picker.searchOptions'))}" autocomplete="off">
             <div id="${elId}_results" class="presults"></div>
           </div>
         </div>
@@ -962,14 +962,14 @@ async function openItem(id){
       const elId = 's_valuearea';
       
       div.innerHTML = `
-        <label>Value Area</label>
+        <label>${htmlEsc(window.i18n.t('side.field.valueArea'))}</label>
         <div style="position:relative; width:100%">
           <input type="hidden" id="${elId}">
           <div class="prow-field">
-            <button type="button" class="btn pcard" id="${elId}_card" title="click to change value"></button>
+            <button type="button" class="btn pcard" id="${elId}_card" title="${htmlEsc(window.i18n.t('picker.changeValue.title'))}"></button>
           </div>
           <div id="${elId}_pick" class="ppick" style="display:none">
-            <input id="${elId}_search" class="psearch" placeholder="search options…  (Esc to cancel)" autocomplete="off">
+            <input id="${elId}_search" class="psearch" placeholder="${htmlEsc(window.i18n.t('picker.searchOptions'))}" autocomplete="off">
             <div id="${elId}_results" class="presults"></div>
           </div>
         </div>
@@ -990,10 +990,10 @@ async function openItem(id){
       div.className = 'sgroup';
       div.dataset.sg = 'start_target';
       div.innerHTML = `
-        <label>Start — Target</label>
+        <label>${htmlEsc(window.i18n.t('side.field.startTarget'))}</label>
         <div class="drp-wrapper" style="position:relative;">
           <div style="position:relative; display:flex; align-items:center; width:100%;">
-            <input type="text" class="btn pcard" id="side-range-trigger" placeholder="Select dates..." style="width:100%; text-align:left; padding-right:24px; cursor:text;" autocomplete="off">
+            <input type="text" class="btn pcard" id="side-range-trigger" placeholder="${htmlEsc(window.i18n.t('side.selectDates'))}" style="width:100%; text-align:left; padding-right:24px; cursor:text;" autocomplete="off">
             <span style="position:absolute; right:8px; color:var(--muted); font-size:10px; pointer-events:none;">▼</span>
           </div>
           <div id="side-range-picker" class="drp-popover"></div>
@@ -1016,10 +1016,10 @@ async function openItem(id){
       div.className = 'sgroup';
       div.dataset.sg = 'due';
       div.innerHTML = `
-        <label>Due</label>
+        <label>${htmlEsc(window.i18n.t('side.field.due'))}</label>
         <div class="drp-wrapper" style="position:relative;">
           <div style="position:relative; display:flex; align-items:center; width:100%;">
-            <input type="text" class="btn pcard" id="side-due-trigger" placeholder="Select date..." style="width:100%; text-align:left; padding-right:24px; cursor:text;" autocomplete="off">
+            <input type="text" class="btn pcard" id="side-due-trigger" placeholder="${htmlEsc(window.i18n.t('side.selectDate'))}" style="width:100%; text-align:left; padding-right:24px; cursor:text;" autocomplete="off">
             <span style="position:absolute; right:8px; color:var(--muted); font-size:10px; pointer-events:none;">▼</span>
           </div>
           <div id="side-due-picker" class="drp-popover"></div>
@@ -1038,10 +1038,10 @@ async function openItem(id){
       div.className = 'sgroup';
       div.dataset.sg = 'estimate';
       div.innerHTML = `
-        <label>Est h</label>
+        <label>${htmlEsc(window.i18n.t('side.field.estimate'))}</label>
         <div class="time-input-wrap">
-          <input id="s_est" type="text" placeholder="e.g. 1d + 2h">
-          <span class="time-hint-icon" title="Supports math expressions: h (hours), d (days = 8h), w (weeks = 40h), e.g. 1d + 4h"><ui-icon name="clock"></ui-icon></span>
+          <input id="s_est" type="text" placeholder="${htmlEsc(window.i18n.t('side.time.eg1d2h'))}">
+          <span class="time-hint-icon" title="${htmlEsc(window.i18n.t('side.time.hint'))}"><ui-icon name="clock"></ui-icon></span>
           <div id="s_est_preview" class="time-preview-text"></div>
         </div>
       `;
@@ -1104,7 +1104,7 @@ async function openItem(id){
 
         if (!window.customHtmlEditors) window.customHtmlEditors = {};
         const editor = new MarkdownEditor(wrapper.id, {
-          placeholder: 'Add ' + cf.name + '...',
+          placeholder: window.i18n.t('side.custom.placeholder', { name: cf.name }),
           onInput: () => { refreshDirty(); }
         });
         if (cf.readOnly) editor.setDisabled(true);
@@ -1115,7 +1115,7 @@ async function openItem(id){
         wrapper.style.position = 'relative';
         wrapper.innerHTML = `
           <div style="position:relative; display:flex; align-items:center; width:100%;">
-            <input type="text" class="btn pcard" id="${elId}_trigger" placeholder="Select date..." style="width:100%; text-align:left; padding-right:24px; cursor:text;" autocomplete="off" ${cf.readOnly ? 'disabled' : ''}>
+            <input type="text" class="btn pcard" id="${elId}_trigger" placeholder="${htmlEsc(window.i18n.t('side.selectDate'))}" style="width:100%; text-align:left; padding-right:24px; cursor:text;" autocomplete="off" ${cf.readOnly ? 'disabled' : ''}>
             <span style="position:absolute; right:8px; color:var(--muted); font-size:10px; pointer-events:none;">▼</span>
           </div>
           <div id="${elId}_picker" class="drp-popover"></div>
@@ -1136,10 +1136,10 @@ async function openItem(id){
         wrapper.innerHTML = `
           <input type="hidden" id="${elId}">
           <div class="prow-field">
-            <button type="button" class="btn pcard" id="${elId}_card" title="click to change value" ${cf.readOnly ? 'disabled' : ''}></button>
+            <button type="button" class="btn pcard" id="${elId}_card" title="${htmlEsc(window.i18n.t('picker.changeValue.title'))}" ${cf.readOnly ? 'disabled' : ''}></button>
           </div>
           <div id="${elId}_pick" class="ppick" style="display:none">
-            <input id="${elId}_search" class="psearch" placeholder="search options…  (Esc to cancel)" autocomplete="off">
+            <input id="${elId}_search" class="psearch" placeholder="${htmlEsc(window.i18n.t('picker.searchOptions'))}" autocomplete="off">
             <div id="${elId}_results" class="presults"></div>
           </div>
         `;
@@ -1158,10 +1158,10 @@ async function openItem(id){
         wrapper.innerHTML = `
           <input type="hidden" id="${elId}">
           <div class="prow-field">
-            <button type="button" class="btn pcard" id="${elId}_card" title="click to change value" ${cf.readOnly ? 'disabled' : ''}></button>
+            <button type="button" class="btn pcard" id="${elId}_card" title="${htmlEsc(window.i18n.t('picker.changeValue.title'))}" ${cf.readOnly ? 'disabled' : ''}></button>
           </div>
           <div id="${elId}_pick" class="ppick" style="display:none">
-            <input id="${elId}_search" class="psearch" placeholder="search people…  (Esc to cancel)" autocomplete="off">
+            <input id="${elId}_search" class="psearch" placeholder="${htmlEsc(window.i18n.t('picker.searchPeople'))}" autocomplete="off">
             <div id="${elId}_results" class="presults"></div>
           </div>
         `;
@@ -1259,7 +1259,7 @@ async function openItem(id){
   // ── Unlock the sidebar (Phase 1 fields only) ──
   lockSidebar(false);
   refreshDirty();loadTimeline(id);
-  setStatus('#'+App.backend.nid(id)+' partially loaded');
+  setStatus(window.i18n.t('status.itemPartiallyLoaded', { id: App.backend.nid(id) }));
 
   // ── Phase 2: Lazy loading of heavy/hidden fields that are actually visible ──
   const activeLazyGroups = [...LAZY_GROUPS].filter(g => !sideHidden.has(g));
@@ -1423,11 +1423,11 @@ async function openItem(id){
 
         lockSidebarHeavy(false, activeLazyGroups);
         refreshDirty();
-        setStatus('#'+App.backend.nid(id)+' loaded');
+        setStatus(window.i18n.t('status.itemLoaded', { id: App.backend.nid(id) }));
       }).catch(err => {
         if (err.name === 'AbortError') return;        // silently exit — a newer openItem() is running
         if (App.state.cur !== id || phase2Token !== App.state.openToken) return; // stale
-        setStatus('Failed to load details: ' + err.message, true);
+        setStatus(window.i18n.t('status.loadDetailsFailed', { error: err.message }), true);
         lockSidebarHeavy(false, activeLazyGroups);
       });
     }

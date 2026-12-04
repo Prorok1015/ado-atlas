@@ -19,7 +19,11 @@ function loadDict(lang) {
 
 function writePseudo(enDict) {
   const out = {};
-  for (const k of Object.keys(enDict)) out[k] = "[!" + enDict[k] + "!]";
+  // Values with markup: mark every text run, so text inside a tag still shows as translated.
+  const mark = v => /<[a-z]/i.test(v)
+    ? v.replace(/(^|>)([^<]*[A-Za-z][^<]*)(?=<|$)/g, (m, gt, txt) => gt + "[!" + txt + "!]")
+    : "[!" + v + "!]";
+  for (const k of Object.keys(enDict)) out[k] = mark(enDict[k]);
   const p = path.join(LOCALES_DIR, "pseudo.json");
   fs.writeFileSync(p, JSON.stringify(out, null, 2) + "\n");
   console.log("Wrote " + p + " (" + Object.keys(out).length + " keys)");

@@ -1874,11 +1874,44 @@
     return titles;
   }
 
+  // People picker: org-wide IdentityPicker hits to show under the team roster. Groups are
+  // dropped (a work item can't be assigned to one here); anyone already in the roster, by
+  // display name or email, stays in the roster section; org duplicates collapse by email.
+  function mergeOrgPeople(roster, org, limit) {
+    const key = s => String(s || "").trim().toLowerCase();
+    const seen = new Set();
+    for (const r of roster || []) {
+      const p = typeof r === "string" ? { displayName: r } : (r || {});
+      if (p.displayName) seen.add("n:" + key(p.displayName));
+      if (p.mail) seen.add("m:" + key(p.mail));
+    }
+    const out = [];
+    for (const p of org || []) {
+      if (!p || p.isGroup || !p.displayName) continue;
+      const n = "n:" + key(p.displayName), m = p.mail ? "m:" + key(p.mail) : "";
+      if (seen.has(n) || (m && seen.has(m))) continue;
+      seen.add(n);
+      if (m) seen.add(m);
+      out.push({ displayName: p.displayName, mail: p.mail || "" });
+      if (limit && out.length >= limit) break;
+    }
+    return out;
+  }
+
+  // System.AssignedTo value. "Name<email>" is ADO's "distinct display name" form, which picks
+  // one identity even when two people share a display name; a bare name is the fallback.
+  function assignedToValue(displayName, mail) {
+    const n = String(displayName || "").trim();
+    const m = String(mail || "").trim();
+    if (!n || !/^[^\s<>@]+@[^\s<>@]+$/.test(m)) return n;
+    return n + "<" + m + ">";
+  }
+
   return { formatMessage, wiqlQuote, buildClauses, parseOperatorValue, htmlEsc, htmlUnesc, htmlToText, textToHtml, htmlToMarkdown, parseTestSteps, buildTestStepsXml, businessSeconds, patDaysLeft, localDayUtc, timelineX, mdToHtml, highlightCode,
            highlightRegistry, langAliases, langMeta,
            base64UrlEncode, oauthAuthorizeUrl, oauthTokenBody, parseRedirectParams, jwtClaims, parseAdoLocation, timeExprToMath, evaluateMath,
            gidMake, gidNative, gidProvider, resolveBoardColumns, moveBoardColumn, generateBurndownData, calculateSprintVelocity, calculateTeamThroughput,
            isCompletedState, isInProgressState,
            _longestStreak, _currentStreak, _consecutiveWeeks, calculatePlayerStats, calculateXPAndLevel, calculateAchievements, calculateSprintHealth, generateSparklinePoints,
-           calculateRaidBoss, calculateFlowCombo, calculateSeasonalTitles };
+           calculateRaidBoss, calculateFlowCombo, calculateSeasonalTitles, mergeOrgPeople, assignedToValue };
 });

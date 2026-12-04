@@ -40,12 +40,12 @@
       return `<span class="depchip"><i class="dot" style="background:${ty}"></i>`+
         `<a class="depopen" data-id="${id}">#${App.backend.nid(id)}</a>`+
         (ttl?`<span class="depttl">${ttl}</span>`:'')+
-        `<b data-dir="${dir}" data-id="${id}" title="remove">×</b></span>`;
+        `<b data-dir="${dir}" data-id="${id}" title="${htmlEsc(window.i18n.t('deps.remove.title'))}">×</b></span>`;
     };
     const bb=$('s_deps_blockedby_chips'),bk=$('s_deps_blocks_chips');
     if(!bb||!bk)return;
-    bb.innerHTML=depsState.blockedBy.length?depsState.blockedBy.map(id=>chip(id,'blockedBy')).join(''):'<span class="pcnone">(none)</span>';
-    bk.innerHTML=depsState.blocks.length?depsState.blocks.map(id=>chip(id,'blocks')).join(''):'<span class="pcnone">(none)</span>';
+    bb.innerHTML=depsState.blockedBy.length?depsState.blockedBy.map(id=>chip(id,'blockedBy')).join(''):'<span class="pcnone">'+htmlEsc(window.i18n.t('deps.none'))+'</span>';
+    bk.innerHTML=depsState.blocks.length?depsState.blocks.map(id=>chip(id,'blocks')).join(''):'<span class="pcnone">'+htmlEsc(window.i18n.t('deps.none'))+'</span>';
     document.querySelectorAll('#s_deps .depchip b[data-dir]').forEach(x=>x.onclick=()=>removeDepLink(App.state.cur,x.dataset.id,x.dataset.dir));
     document.querySelectorAll('#s_deps .depopen').forEach(a=>a.onclick=(e)=>{e.preventDefault();openItem(a.dataset.id);});
     // Lazy-load titles for ids not yet in the App.state.store (a single GET per id, cached on success)

@@ -85,7 +85,7 @@ function createCardPicker(base,opts){
       results(vEl ? vEl.value : '');
     }
   }
-  function close(){const p=Pick();if(p){p.style.display='none';if (window.LayerManager) window.LayerManager.close(p);}}
+  function close(){clearTimeout(searchTimer);searchTok++;searching=false;const p=Pick();if(p){p.style.display='none';if (window.LayerManager) window.LayerManager.close(p);}}
   function isOpen(){const p=Pick();return !!p&&p.style.display!=='none';}
   function results(q){
     rows=prov.localRows(q);idx=0;hasMoved=false;
@@ -103,14 +103,24 @@ function createCardPicker(base,opts){
   }
   function draw(){
     const list=Results(); if(!list)return;
-    list.innerHTML=rows.map((r,i)=>`<div class="prow${i===idx?' on':''}" data-i="${i}">${r.html}</div>`).join('')
-      +(searching?`<div class="prow"><span class="pkind"></span><span class="ptitle pcnone">${htmlEsc(CP_L('picker.searching', 'searching…'))}</span></div>`:'');
+    // r.sep rows are section labels: rendered without data-i, so neither mouse nor keys can pick them
+    list.innerHTML=rows.map((r,i)=>r.sep?`<div class="psep">${r.html}</div>`:`<div class="prow${i===idx?' on':''}" data-i="${i}">${r.html}</div>`).join('')
+      +(searching?`<div class="prow"><span class="pkind"></span><span class="ptitle pcnone">${htmlEsc(prov.searchingText?prov.searchingText():CP_L('picker.searching', 'searching…'))}</span></div>`:'');
     list.querySelectorAll('.prow[data-i]').forEach(r=>{
       r.onmousedown=e=>{e.preventDefault();idx=+r.dataset.i;pick();};
       r.onmousemove=()=>{if(idx!==+r.dataset.i){idx=+r.dataset.i;highlight();}};
     });
     const first=list.querySelector('.prow[data-i]');     // cap the visible window at ~5 rows, rest scrolls
     if(first)list.style.maxHeight=(first.offsetHeight*5)+'px';
+    drawFooter();
+  }
+  function drawFooter(){
+    const p=Pick();if(!p)return;
+    const old=p.querySelector('.caps-hint');if(old)old.remove();
+    const h=prov.footer?prov.footer():null;
+    if(!h)return;
+    p.insertAdjacentHTML('beforeend',CapsHint.html(h));
+    CapsHint.wire(p,h);
   }
   function highlight(){
     const list=Results(); if(!list)return;
@@ -119,12 +129,12 @@ function createCardPicker(base,opts){
   function move(d){
     if(!rows.length)return;
     hasMoved=true;
-    idx=(idx+d+rows.length)%rows.length;
+    for(let n=0;n<rows.length;n++){idx=(idx+d+rows.length)%rows.length;if(!rows[idx].sep)break;}
     highlight();
     const list=Results(); if(!list)return;
     const el=list.querySelector('.prow.on');if(el)el.scrollIntoView({block:'nearest'});
   }
-  function pick(){const r=rows[idx];if(!r)return;set(r.value);}
+  function pick(){const r=rows[idx];if(!r||r.sep)return;if(r.onPick)r.onPick();set(r.value);}
   function wire(){
     const vEl=V(); if(!vEl)return;
     const isTextInput = vEl.tagName === 'INPUT' && vEl.type === 'text';
@@ -340,7 +350,7 @@ function assigneePickerProvider(){
   return {
     renderCard(v,card){
       if(!v || v === '@empty'){card.innerHTML=`<span class="pcnone">${htmlEsc(CP_L('picker.assignee.unassigned', '(unassigned)'))}</span>`;return;}
-      card.innerHTML=`${personChip(v)}<span class="pctitle">${htmlEsc(v)}</span>`;
+      card.innerHTML=`${personChip(v)}<span class="pctitle" title="${htmlEsc(v)}">${htmlEsc(v)}</span>`;   // title: the name ellipsizes next to the "me" button
     },
     localRows(q){
       q=(q||'').trim().toLowerCase();
@@ -356,7 +366,25 @@ function assigneePickerProvider(){
       }
       return out;
     },
-    // no apiExpand — the project roster is already loaded into `assignees`
+    // Roster first and instant; the org search only runs when the roster barely matches.
+    apiExpand(q,local){
+      q=(q||'').trim();
+      if(q.length<2||!window.api||!api.searchOrgUsers)return null;
+      if(window.AdoCaps&&AdoCaps.store.get('identitySearch')==='denied')return null;
+      if(local.filter(r=>r.value!=='@empty').length>=3)return null;
+      return async()=>{
+        try{
+          const [roster,org]=await Promise.all([api.rosterPeople(),api.searchOrgUsers(q,8)]);
+          const extra=AdoLib.mergeOrgPeople([currentUser,...assignees,...(roster||[])],org||[],8);
+          if(!extra.length)return local;
+          return local.concat([{sep:true,html:htmlEsc(CP_L('picker.assignee.inOrg', 'In organization'))}],
+            extra.map(p=>({value:p.displayName,onPick:()=>api.rememberAssignee(p.displayName,p.mail),
+              html:`${personChip(p.displayName)}<span class="ptitle">${htmlEsc(p.displayName)}</span>`+(p.mail?`<span class="pcnone pmail">${htmlEsc(p.mail)}</span>`:'')})));
+        }catch(_){return local;}   // the roster rows stay usable; req() already recorded any denial
+      };
+    },
+    searchingText(){return CP_L('picker.assignee.searchingOrg', 'Searching organization…');},
+    footer(){return window.CapsHint?CapsHint.pick('assignee'):null;},
   };
 }
 

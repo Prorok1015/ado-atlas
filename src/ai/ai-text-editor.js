@@ -2,7 +2,7 @@
 // Ctrl/Cmd+J), the translate submenu, the "set up AI" card, and the inline suggestion card that
 // shows a result before anything is written (edit / acceptance criteria / test steps / titles).
 // Pure logic lives in ai-edit-lib.js (AIEditLib). Reads at call time: aiProviderRegistry,
-// LayerManager, AISettingsDialog, checkAiCloudConsent, AdoLib, App.state/App.prefs/App.backend,
+// LayerManager, AISettingsDialog, AIShared (consent, runs), AdoLib, App.state/App.prefs/App.backend,
 // api, typeList, canCreateItem, setStatus, withLoad, refresh, openItem,
 // denyOnForbidden. Loads after ai-edit-lib.js and the providers.
 (function (global) {
@@ -14,7 +14,6 @@
 
   const VIEW_MARGIN = 8;
   const MENU_GAP = 6;
-  const TIMEOUT_MS = 90000;
   const CHROME_ID = 'chrome-prompt-api';
 
   // Place the menu below the anchor, flip above when it doesn't fit, and clamp into the viewport.
@@ -36,8 +35,9 @@
     return { left: a.x, top: a.y, right: a.x, bottom: a.y };
   }
 
-  const isMac = () => typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || '');
-  const shortcutLabel = () => (isMac() ? '⌘ J' : 'Ctrl J');
+  // App-wide shortcut style ("Ctrl+J", localized; ⌘J on Mac).
+  const keyLabel = k => (window.i18n && window.i18n.kbd ? window.i18n.kbd(k) : k.join('+'));
+  const shortcutLabel = () => keyLabel(['mod', 'J']);
 
   // ---- Environment helpers ------------------------------------------------------------------
   function prefJson(key, fallback) {
@@ -430,7 +430,7 @@
       b.classList.toggle('hot', on);
       const r = b.querySelector('.ai-item-r');
       const det = b.dataset.lang === subState.detected ? L('ai.editor.translate.detected', 'detected') : '';
-      r.innerHTML = on ? `${det ? esc(det) + ' ' : ''}<span class="ai-kbd">Enter</span>` : esc(det);
+      r.innerHTML = on ? `${det ? esc(det) + ' ' : ''}<span class="ai-kbd">${esc(keyLabel(['enter']))}</span>` : esc(det);
       if (on) { input.setAttribute('aria-activedescendant', b.id); b.scrollIntoView({ block: 'nearest' }); }
     });
   }
@@ -607,7 +607,7 @@
   function btn(act, label, cls = '', extra = '') {
     return `<button type="button" class="ai-btn ${cls}" data-card="${act}"${extra}>${label}</button>`;
   }
-  const discardBtn = () => btn('discard', `${esc(L('ai.editor.btn.discard', 'Discard'))} <span class="ai-kbd">Esc</span>`, 'ghost push');
+  const discardBtn = () => btn('discard', `${esc(L('ai.editor.btn.discard', 'Discard'))} <span class="ai-kbd">${esc(keyLabel(['esc']))}</span>`, 'ghost push');
 
   // kind: edit | acceptance | testSteps | title. c: selection context. o: { mode, target, instruction }
   function openCard(kind, c, o = {}) {
@@ -640,7 +640,7 @@
     if (!card) return;
     const c = card;
     card = null;
-    if (c.run) c.run.controller.abort();
+    if (c.run) c.run.abort();
     clearInterval(c.timer);
     const hadFocus = c.el.contains(document.activeElement);
     c.el.remove();
@@ -671,9 +671,8 @@
   }
 
   async function runCard(c) {
-    if (c.run) c.run.controller.abort();
-    const controller = new AbortController();
-    const myRun = { controller, timedOut: false };
+    if (c.run) c.run.abort();
+    const myRun = global.AIShared.startRun();
     c.run = myRun;
     c.result = '';
     renderRunning(c);
@@ -686,11 +685,9 @@
         renderError(c, L('ai.editor.setup.title', 'Choose an AI model to use these actions'));
         return;
       }
-      if (window.checkAiCloudConsent) {
-        const ok = await window.checkAiCloudConsent(ai);
-        if (card !== c || c.run !== myRun) return;
-        if (!ok) { discardCard(true); return; }
-      }
+      const ok = await global.AIShared.confirmCloudUse(ai);
+      if (card !== c || c.run !== myRun) return;
+      if (!ok) { discardCard(true); return; }
       c.ai = ai;
       c.startedAt = Date.now();
       c.endedAt = 0;
@@ -698,18 +695,21 @@
       c.timer = setInterval(() => tickClock(c), 100);
       tickClock(c);
       const req = buildRequest(c);
-      const timer = setTimeout(() => { myRun.timedOut = true; controller.abort(); }, TIMEOUT_MS);
-      const opts = { signal: controller.signal, temperature: c.attempt > 0 ? 0.7 : 0.2 };
+      // One action = one model call = one timer; it is the run's first call, so on-device gets the
+      // longer first-call limit.
+      const call = global.AIShared.withCallTimeout(myRun.signal, global.AIShared.callTimeoutFor(ai, true));
+      const opts = { signal: call.signal, temperature: c.attempt > 0 ? 0.7 : 0.2 };
       if (req.schema) opts.responseConstraint = req.schema;
       let raw;
       try {
         if (c.kind === 'edit' && typeof ai.promptStream === 'function') {
-          raw = await ai.promptStream(req.system, req.user, { ...opts, onChunk: t => { if (card === c && c.run === myRun) renderStreaming(c, t); } });
+          raw = await global.AIShared.raceSignal(ai.promptStream(req.system, req.user, { ...opts, onChunk: t => { if (card === c && c.run === myRun) renderStreaming(c, t); } }), call.signal);
         } else {
-          raw = await ai.prompt(req.system, req.user, opts);
+          raw = await global.AIShared.raceSignal(ai.prompt(req.system, req.user, opts), call.signal);
         }
       } finally {
-        clearTimeout(timer);
+        call.dispose();
+        if (call.timedOut) myRun.timedOut = true;
       }
       if (card !== c || c.run !== myRun) return;
       finishClock(c);
@@ -812,7 +812,7 @@
       + (c.original ? btn('insert', esc(L('ai.editor.btn.insertBelow', 'Insert below'))) : '')
       + btn('retry', esc(L('ai.editor.btn.retry', 'Try again')))
       + discardBtn();
-    extraEl(c).innerHTML = `<div class="ai-refine"><input type="text" class="ai-refine-in" placeholder="${esc(L('ai.editor.refine.placeholder', 'Refine… e.g. “shorter”, “more formal”'))}" aria-label="${esc(L('ai.editor.refine.label', 'Refine the suggestion'))}"><span class="ai-kbd">Enter</span></div>`;
+    extraEl(c).innerHTML = `<div class="ai-refine"><input type="text" class="ai-refine-in" placeholder="${esc(L('ai.editor.refine.placeholder', 'Refine… e.g. “shorter”, “more formal”'))}" aria-label="${esc(L('ai.editor.refine.label', 'Refine the suggestion'))}"><span class="ai-kbd">${esc(keyLabel(['enter']))}</span></div>`;
     if (unchanged) cardNote(c, L('ai.editor.noChange', 'AI suggested no changes.'));
   }
 
@@ -1032,7 +1032,7 @@
     c.el.querySelectorAll('.ai-chip').forEach(x => x.classList.toggle('on', x === chip));
     chip.focus({ preventScroll: true });
     const d = c.el.querySelector('[data-card="discard"]');
-    if (d) d.innerHTML = esc(L('ai.editor.btn.close', 'Close')) + ' <span class="ai-kbd">Esc</span>';
+    if (d) d.innerHTML = esc(L('ai.editor.btn.close', 'Close')) + ' <span class="ai-kbd">' + esc(keyLabel(['esc'])) + '</span>';
     notify(L('ai.editor.title.applied', 'Title updated. Not saved yet.'));
   }
 

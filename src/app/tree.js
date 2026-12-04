@@ -93,7 +93,7 @@
     row.dataset.id=n.id;                                  // for Shift-click range selection
     row.draggable=true;                                   // drag onto another row to re-parent
     const cb=document.createElement('input');cb.type='checkbox';cb.className='tcheck';cb.checked=App.state.bulkSel.has(n.id);
-    cb.title='select for bulk edit  (or Ctrl-click the row; Shift-click for a range)';
+    cb.title=window.i18n.t('tree.bulkSelect.title');
     cb.onclick=e=>{e.stopPropagation();bulkSet([n.id],cb.checked);bulkAnchor=n.id;bulkAnchorOn=cb.checked;};
     const open=App.state.store.expanded.has(n.id);
     // Show the expand caret only when the item can have children: known in-set kids
@@ -105,13 +105,13 @@
     const dot=document.createElement('i');dot.className='dot';dot.style.background=tyColor(n.type);
     const lab=document.createElement('span');lab.className='lab';lab.textContent=`#${App.backend.nid(n.id)} ${n.title}`;
     if(n.via&&n.via.length){const m=document.createElement('span');m.className='skip';m.innerHTML=' <ui-icon name="external-link"></ui-icon>';
-      m.title='via '+n.via.map(i=>'#'+App.backend.nid(i)).join(' → ')+' (not in filter)';lab.appendChild(m);}
+      m.title=window.i18n.t('tree.via.title',{path:n.via.map(i=>'#'+App.backend.nid(i)).join(' → ')});lab.appendChild(m);}
     // Priority sits to the RIGHT of the title (between the label and the spacer),
     // so it stays close to the task name and never visually merges with the
     // right-edge tag chips.
     const prioEl=(badgeOn('priority','tree')&&n.priority)?(()=>{
       const pc=document.createElement('span');pc.className='prio';pc.textContent='P'+n.priority;
-      pc.style.background=prioColor(n.priority);pc.title='priority '+n.priority;return pc;
+      pc.style.background=prioColor(n.priority);pc.title=window.i18n.t('tree.priority.title',{n:n.priority});return pc;
     })():null;
     // A right-pushing spacer keeps the right-aligned cluster anchored regardless of
     // which badges the user has hidden via Badges; everything appended after it
@@ -161,7 +161,7 @@
     const ul=document.createElement('ul');ul.className='tree';
     (App.state.store.top||App.state.store.roots).forEach(id=>{if(App.state.store.nodes[id])ul.appendChild(treeNode(App.state.store.nodes[id]));});
     el.appendChild(ul);
-    setStatus(App.state.store.roots.length+' item(s)'+capNote());
+    setStatus(window.i18n.t('common.items',{count:App.state.store.roots.length})+capNote());
   }
 
   App.tree = { renderTree, currentItems };

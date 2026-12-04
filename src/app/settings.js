@@ -261,11 +261,19 @@
       host.querySelectorAll('ui-icon[name="check"]').forEach(i=>{i.innerHTML=window.ICONS.check||'';});
     }
   }
+  // 'on'/'off' are stored pref values; only the label is translated.
+  function toggleLabel(status) { return window.i18n.t(status === 'on' ? 'settings.toggle.on' : 'settings.toggle.off'); }
+  // Re-render the toggles after a language switch (applyDOM would reset their titles to the static key).
+  if (window.i18n && window.i18n.onChange) window.i18n.onChange(() => {
+    applyFollowNotify(App.prefs.get('followNotify') || 'on');
+    applyMentionNotify(App.prefs.get('mentionNotify') || 'on');
+    applyTelemetry(App.prefs.get('telemetry') || 'off');
+  });
   function applyFollowNotify(status) {
     const btn = $('f_follow_notify');
     if (!btn) return;
-    btn.title = 'notifications: ' + status + ' — click to change';
-    btn.innerHTML = (status === 'on' ? '<ui-icon name="bell"></ui-icon> ' : '<ui-icon name="bell-off"></ui-icon> ') + `<span id="f_follow_notify_label">${status}</span>`;
+    btn.title = window.i18n.t(status === 'on' ? 'settings.notifications.onTitle' : 'settings.notifications.offTitle');
+    btn.innerHTML = (status === 'on' ? '<ui-icon name="bell"></ui-icon> ' : '<ui-icon name="bell-off"></ui-icon> ') + `<span id="f_follow_notify_label">${htmlEsc(toggleLabel(status))}</span>`;
   }
   function cycleFollowNotify() {
     const next = (App.prefs.get('followNotify') || 'on') === 'on' ? 'off' : 'on';
@@ -275,8 +283,8 @@
   function applyMentionNotify(status) {
     const btn = $('f_mention_notify');
     if (!btn) return;
-    btn.title = 'mention notifications: ' + status + ' — click to change';
-    btn.innerHTML = (status === 'on' ? '<ui-icon name="bell"></ui-icon> ' : '<ui-icon name="bell-off"></ui-icon> ') + `<span id="f_mention_notify_label">${status}</span>`;
+    btn.title = window.i18n.t(status === 'on' ? 'settings.mentions.onTitle' : 'settings.mentions.offTitle');
+    btn.innerHTML = (status === 'on' ? '<ui-icon name="bell"></ui-icon> ' : '<ui-icon name="bell-off"></ui-icon> ') + `<span id="f_mention_notify_label">${htmlEsc(toggleLabel(status))}</span>`;
   }
   function cycleMentionNotify() {
     const next = (App.prefs.get('mentionNotify') || 'on') === 'on' ? 'off' : 'on';
@@ -286,8 +294,8 @@
   function applyTelemetry(status) {
     const btn = $('f_telemetry');
     if (!btn) return;
-    btn.title = 'usage analytics: ' + status + ' — click to change';
-    btn.innerHTML = (status === 'on' ? '<ui-icon name="bar-chart"></ui-icon> ' : '<ui-icon name="slash"></ui-icon> ') + `<span id="f_telemetry_label">${status}</span>`;
+    btn.title = window.i18n.t(status === 'on' ? 'settings.telemetry.onTitle' : 'settings.telemetry.offTitle');
+    btn.innerHTML = (status === 'on' ? '<ui-icon name="bar-chart"></ui-icon> ' : '<ui-icon name="slash"></ui-icon> ') + `<span id="f_telemetry_label">${htmlEsc(toggleLabel(status))}</span>`;
   }
   function cycleTelemetry() {
     const next = (App.prefs.get('telemetry') || 'off') === 'on' ? 'off' : 'on';

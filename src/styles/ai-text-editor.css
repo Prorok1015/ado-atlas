@@ -65,7 +65,9 @@ body.light {
 }
 .ai-ask input::placeholder,
 .ai-sub-in::placeholder,
-.ai-refine input::placeholder { color: var(--muted); }
+.ai-refine input::placeholder { color: var(--muted); text-overflow: ellipsis; }
+/* Long translated placeholders end in "…" rather than a hard cut. */
+.ai-ask input, .ai-refine input { text-overflow: ellipsis; }
 .ai-ask input:disabled { opacity: 0.6; }
 .ai-sub-in {
   flex: none;

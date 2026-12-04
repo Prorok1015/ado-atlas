@@ -8,33 +8,34 @@
 // Loads after app/state-globals.js, before app.js.
 window.App = window.App || {};
 
+// label = English fallback; labelKey is what the popover shows.
 const BADGE_FIELDS_BY_VIEW={
   graph:[
-    {key:'childCount',label:'Child count'},
-    {key:'priority',label:'Priority'},
-    {key:'assigned',label:'Assignee'},
-    {key:'state',label:'State'},
-    {key:'est',label:'Estimate (h)'},
-    {key:'tags',label:'Tags'},
-    {key:'iteration',label:'Sprint'},
+    {key:'childCount',labelKey:'badgePanel.field.childCount',label:'Child count'},
+    {key:'priority',labelKey:'badgePanel.field.priority',label:'Priority'},
+    {key:'assigned',labelKey:'badgePanel.field.assignee',label:'Assignee'},
+    {key:'state',labelKey:'badgePanel.field.state',label:'State'},
+    {key:'est',labelKey:'badgePanel.field.estimate',label:'Estimate (h)'},
+    {key:'tags',labelKey:'badgePanel.field.tags',label:'Tags'},
+    {key:'iteration',labelKey:'badgePanel.field.sprint',label:'Sprint'},
   ],
   board:[
-    {key:'assigned',label:'Assignee'},
-    {key:'type',label:'Type'},
-    {key:'priority',label:'Priority'},
-    {key:'state',label:'State'},
-    {key:'est',label:'Estimate / time bar'},
-    {key:'tags',label:'Tags'},
+    {key:'assigned',labelKey:'badgePanel.field.assignee',label:'Assignee'},
+    {key:'type',labelKey:'badgePanel.field.type',label:'Type'},
+    {key:'priority',labelKey:'badgePanel.field.priority',label:'Priority'},
+    {key:'state',labelKey:'badgePanel.field.state',label:'State'},
+    {key:'est',labelKey:'badgePanel.field.estimateBar',label:'Estimate / time bar'},
+    {key:'tags',labelKey:'badgePanel.field.tags',label:'Tags'},
   ],
   tree:[
-    {key:'priority',label:'Priority'},
-    {key:'state',label:'State'},
-    {key:'tags',label:'Tags'},
+    {key:'priority',labelKey:'badgePanel.field.priority',label:'Priority'},
+    {key:'state',labelKey:'badgePanel.field.state',label:'State'},
+    {key:'tags',labelKey:'badgePanel.field.tags',label:'Tags'},
   ],
   timeline:[
-    {key:'priority',label:'Priority (bar prefix)'},
-    {key:'state',label:'State pill on label'},
-    {key:'assigned',label:'Assignee chip'},
+    {key:'priority',labelKey:'badgePanel.field.priorityPrefix',label:'Priority (bar prefix)'},
+    {key:'state',labelKey:'badgePanel.field.statePill',label:'State pill on label'},
+    {key:'assigned',labelKey:'badgePanel.field.assigneeChip',label:'Assignee chip'},
   ],
 };
 const badgesOn={

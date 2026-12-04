@@ -92,11 +92,11 @@
         <select id="f_tz" data-i18n-title="settings.timezone.title" title="timezone for work-hours / active-time"></select></div>
       <div class="mrow"><span class="ml" data-i18n-title="settings.workHours.rowTitle" title="working hours window for active-time (local)"><span data-i18n="settings.workHours">Work hours</span><span class="logic-hint" data-i18n-tooltip="help.workHours" data-tooltip-html="<b>Work Hours</b><br/>Define your active working hours window used for calculating business seconds and timespans."><ui-icon name="help"></ui-icon></span></span>
         <span class="whrs"><input id="f_wh_start" type="number" min="0" max="23">–<input id="f_wh_end" type="number" min="1" max="24"></span></div>
-      <div class="mrow"><span><span data-i18n="settings.notifications">Notifications</span><span class="logic-hint" data-i18n-tooltip="help.notifications" data-tooltip-html="<b>Notifications</b><br/>Toggle desktop alerts for Followed Items."><ui-icon name="help"></ui-icon></span></span>
+      <div class="mrow"><span class="ml"><span data-i18n="settings.notifications">Notifications</span><span class="logic-hint" data-i18n-tooltip="help.notifications" data-tooltip-html="<b>Notifications</b><br/>Toggle desktop alerts for Followed Items."><ui-icon name="help"></ui-icon></span></span>
         <button class="btn" id="f_follow_notify" data-i18n-title="settings.notifications.title" title="toggle desktop notifications"><ui-icon name="bell"></ui-icon> <span id="f_follow_notify_label">on</span></button></div>
-      <div class="mrow"><span><span data-i18n="settings.mentions">Mentions</span><span class="logic-hint" data-i18n-tooltip="help.mentions" data-tooltip-html="<b>Mentions</b><br/>Toggle desktop alerts for User Mentions."><ui-icon name="help"></ui-icon></span></span>
+      <div class="mrow"><span class="ml"><span data-i18n="settings.mentions">Mentions</span><span class="logic-hint" data-i18n-tooltip="help.mentions" data-tooltip-html="<b>Mentions</b><br/>Toggle desktop alerts for User Mentions."><ui-icon name="help"></ui-icon></span></span>
         <button class="btn" id="f_mention_notify" data-i18n-title="settings.mentions.title" title="toggle mention notifications"><ui-icon name="bell"></ui-icon> <span id="f_mention_notify_label">on</span></button></div>
-      <div class="mrow"><span><span data-i18n="settings.notifyAge">Notify age</span><span class="logic-hint" data-i18n-tooltip="help.notifyAge" data-tooltip-html="<b>Notification Age</b><br/>Define the maximum age threshold (e.g. 2 days) to filter out older historic changes and prevent excessive notifications."><ui-icon name="help"></ui-icon></span></span>
+      <div class="mrow"><span class="ml"><span data-i18n="settings.notifyAge">Notify age</span><span class="logic-hint" data-i18n-tooltip="help.notifyAge" data-tooltip-html="<b>Notification Age</b><br/>Define the maximum age threshold (e.g. 2 days) to filter out older historic changes and prevent excessive notifications."><ui-icon name="help"></ui-icon></span></span>
         <select id="f_notify_age" data-i18n-title="settings.notifyAge.title" title="maximum age of changes to notify about">
           <option value="1800" data-i18n="settings.dur.30min">30 min</option>
           <option value="3600" data-i18n="settings.dur.1hour">1 hour</option>
@@ -104,15 +104,15 @@
           <option value="172800" selected data-i18n="settings.dur.2days">2 days</option>
           <option value="604800" data-i18n="settings.dur.1week">1 week</option>
         </select></div>
-      <div class="mrow" id="telemetry-row" style="display:none"><span><span data-i18n="settings.telemetry">Usage analytics</span><span class="logic-hint" data-i18n-tooltip="help.telemetry" data-tooltip-html="<b>Usage Analytics</b><br/>Send anonymous usage stats (which views/features are used) to help improve the extension. No work-item data, credentials, or personal info is ever sent."><ui-icon name="help"></ui-icon></span></span>
+      <div class="mrow" id="telemetry-row" style="display:none"><span class="ml"><span data-i18n="settings.telemetry">Usage analytics</span><span class="logic-hint" data-i18n-tooltip="help.telemetry" data-tooltip-html="<b>Usage Analytics</b><br/>Send anonymous usage stats (which views/features are used) to help improve the extension. No work-item data, credentials, or personal info is ever sent."><ui-icon name="help"></ui-icon></span></span>
         <button class="btn" id="f_telemetry" data-i18n-title="settings.telemetry.title" title="toggle anonymous usage analytics"><ui-icon name="bar-chart"></ui-icon> <span id="f_telemetry_label">on</span></button></div>
       <div class="mrow mrow-full" style="display:flex;gap:6px;align-items:stretch">
         <button class="btn" id="cz_open" style="flex:1" data-i18n-title="settings.customizeLayout.title" title="reorder / show-hide toolbar buttons and work-item panel fields"><ui-icon name="layout"></ui-icon> <span data-i18n="settings.customizeLayout">Customize layout…</span></button>
         <button class="btn" id="emojis_open" style="width:32px;padding:0;display:inline-flex;align-items:center;justify-content:center" data-i18n-title="settings.customizeEmojis.title" title="Customize reactions emojis or images"><ui-icon name="smile"></ui-icon></button>
       </div>
       <div class="mrow mrow-full"><button class="btn" id="tutorialbtn" data-i18n-title="settings.tours.title" title="Replay interactive feature tours"><ui-icon name="book"></ui-icon> <span data-i18n="settings.tours">Interactive Tours…</span></button></div>
-      <div class="mrow mrow-full"><button class="btn btn-ai" id="ai_settings_btn" style="position: relative;" data-i18n-title="settings.aiModels.title" title="Configure on-device or cloud AI models"><ui-icon name="sparkles"></ui-icon> <span data-i18n="settings.aiModels">AI Models & Connections…</span> <span class="ai-beta-badge-tiny" style="position: absolute; top: -0.385rem; right: -0.385rem; font-size: 0.615rem; padding: 0.077rem 0.308rem; pointer-events: none; z-index: 5;">BETA</span></button></div>
-      <div class="mrow mrow-full"><button class="btn" id="settingsbtn" data-i18n-title="settings.connection.title" title="Configure connection &amp; authentication for Azure DevOps"><ui-icon name="settings"></ui-icon> <span data-i18n="settings.connection">Tracker Connection &amp; Auth…</span></button></div>
+      <div class="mrow mrow-full"><button class="btn btn-ai" id="ai_settings_btn" style="position: relative;" data-i18n-title="settings.aiModels.title" title="Configure on-device or cloud AI models"><ui-icon name="sparkles"></ui-icon> <span data-i18n="settings.aiModels">AI Models & Connections…</span> <span class="ai-beta-badge-tiny" style="position: absolute; top: -0.385rem; right: -0.385rem; font-size: 0.615rem; padding: 0.077rem 0.308rem; pointer-events: none; z-index: 5;" data-i18n="ai.beta">BETA</span></button></div>
+      <div class="mrow mrow-full"><button class="btn" id="settingsbtn" data-i18n-title="settings.connection.title" title="Configure connection &amp; authentication for Azure DevOps"><ui-icon name="settings"></ui-icon> <span data-i18n="settings.connection">Tracker Connection &amp; Auth…</span><span class="caps-limited" id="caps-limited" style="display:none" data-i18n="caps.limited">limited</span></button></div>
       <div class="mrow mrow-full"><button class="btn" id="roadmap_btn" data-i18n-title="settings.roadmap.title" title="Features that are planned but not built yet"><ui-icon name="map"></ui-icon> <span data-i18n="settings.roadmap">Roadmap &amp; ideas</span></button></div>
     </div>
   </span>
@@ -133,7 +133,7 @@
           <span class="ricon" style="display:flex; align-items:center; margin:0;"><ui-icon name="sparkles"></ui-icon></span>
         </button>
       </div>
-      <span class="ai-beta-badge-tiny" style="position: absolute; top: -0.462rem; right: -0.462rem; font-size: 0.615rem; padding: 0.077rem 0.308rem; pointer-events: none; z-index: 5;">BETA</span>
+      <span class="ai-beta-badge-tiny" style="position: absolute; top: -0.462rem; right: -0.462rem; font-size: 0.615rem; padding: 0.077rem 0.308rem; pointer-events: none; z-index: 5;" data-i18n="ai.beta">BETA</span>
     </div>
     <span class="fl fl-sort" data-i18n="filter.sort">Sort</span>
     <select id="f_sort" data-i18n-title="filter.sort.title" title="sort order">
@@ -268,17 +268,17 @@
       <div id="s_kidlist" style="display:none"></div>
     </div>
     <div class="sgroup" data-sg="title">
-      <label>Title</label>
+      <label data-i18n="side.field.title">Title</label>
       <input id="s_title">
     </div>
     <div class="sgroup" data-sg="state">
-      <label>State</label><select id="s_state" style="width:100%"></select>
+      <label data-i18n="side.field.state">State</label><select id="s_state" style="width:100%"></select>
     </div>
     <div class="sgroup" data-sg="priority">
-      <label>Priority</label><select id="s_prio" style="width:100%"><option value="">—</option><option>1</option><option>2</option><option>3</option><option>4</option></select>
+      <label data-i18n="side.field.priority">Priority</label><select id="s_prio" style="width:100%"><option value="">—</option><option>1</option><option>2</option><option>3</option><option>4</option></select>
     </div>
     <div class="sgroup" data-sg="assigned">
-      <label>Assigned</label>
+      <label data-i18n="side.field.assigned">Assigned</label>
       <input type="hidden" id="s_assigned">
       <div class="prow-field">
         <button type="button" class="btn pcard" id="s_assigned_card" data-i18n-title="picker.changeAssignee.title" title="click to change assignee"></button>
@@ -287,7 +287,7 @@
 
     </div>
     <div class="sgroup" data-sg="sprint">
-    <label>Sprint</label>
+    <label data-i18n="side.field.sprint">Sprint</label>
     <input type="hidden" id="s_iter">
     <div class="prow-field">
       <button type="button" class="btn pcard" id="s_iter_card" data-i18n-title="picker.changeSprint.title" title="click to change sprint"></button>
@@ -295,7 +295,7 @@
 
     </div>
     <div class="sgroup" data-sg="parent">
-    <label>Parent</label>
+    <label data-i18n="side.field.parent">Parent</label>
     <input type="hidden" id="s_parent">
     <div class="prow-field">
       <button type="button" class="btn pcard" id="s_parent_card" data-i18n-title="picker.changeParent.title" title="click to change parent"></button>
@@ -304,10 +304,10 @@
 
     </div>
     <div class="sgroup" data-sg="deps">
-    <label>Dependencies</label>
+    <label data-i18n="side.field.deps">Dependencies</label>
     <div id="s_deps">
       <div class="depgroup">
-        <div class="dephdr">Blocked by</div>
+        <div class="dephdr" data-i18n="side.deps.blockedBy">Blocked by</div>
         <div id="s_deps_blockedby_chips" class="depchips"></div>
         <input type="hidden" id="s_deps_blockedby">
         <div class="prow-field">
@@ -316,7 +316,7 @@
 
       </div>
       <div class="depgroup">
-        <div class="dephdr">Blocks</div>
+        <div class="dephdr" data-i18n="side.deps.blocks">Blocks</div>
         <div id="s_deps_blocks_chips" class="depchips"></div>
         <input type="hidden" id="s_deps_blocks">
         <div class="prow-field">
@@ -327,12 +327,12 @@
     </div>
     </div>
     <div class="sgroup" data-sg="tags">
-    <label>Tags</label>
+    <label data-i18n="side.field.tags">Tags</label>
     <div id="s_tags" class="tagedit"></div>
     <datalist id="tagsdl"></datalist>
     </div>
     <div class="sgroup" data-sg="attachments" id="s_atch_group" style="display:none">
-      <label>Attachments</label>
+      <label data-i18n="side.field.attachments">Attachments</label>
       <div class="atch-wrap">
         <div id="s_atch" class="atchlist"></div>
         <div class="atch-dropzone"><div class="ddz-inner"><ui-icon name="paperclip"></ui-icon> <span data-i18n="side.dropToAttach">Drop to attach</span></div></div>
@@ -384,25 +384,25 @@
   <div id="newitem-box">
     <h2 data-i18n="newitem.title">New work item</h2>
     <div class="row">
-      <div><label>Type</label><select id="n_type" style="width:100%"></select></div>
-      <div style="max-width:96px"><label>Priority</label><select id="n_prio" style="width:100%"><option value="">—</option><option>1</option><option>2</option><option>3</option><option>4</option></select></div>
+      <div><label data-i18n="side.field.type">Type</label><select id="n_type" style="width:100%"></select></div>
+      <div style="max-width:96px"><label data-i18n="side.field.priority">Priority</label><select id="n_prio" style="width:100%"><option value="">—</option><option>1</option><option>2</option><option>3</option><option>4</option></select></div>
     </div>
-    <label>Title</label>
+    <label data-i18n="side.field.title">Title</label>
     <input id="n_title" data-i18n-placeholder="newitem.titlePlaceholder" placeholder="work item title" style="width:100%">
-    <label>Assigned</label>
+    <label data-i18n="side.field.assigned">Assigned</label>
     <input type="hidden" id="n_assigned">
     <div class="prow-field">
       <button type="button" class="btn pcard" id="n_assigned_card" data-i18n-title="picker.chooseAssignee.title" title="click to choose an assignee"></button>
       <button type="button" class="btn" id="n_me" data-i18n-title="picker.assignToMe.title" title="assign to me" style="padding:6px 9px" data-i18n="picker.me">me</button>
     </div>
 
-    <label>Parent</label>
+    <label data-i18n="side.field.parent">Parent</label>
     <input type="hidden" id="n_parent">
     <div class="prow-field">
       <button type="button" class="btn pcard" id="n_parent_card" data-i18n-title="picker.chooseParent.title" title="click to choose a parent"></button>
     </div>
 
-    <label>Sprint</label>
+    <label data-i18n="side.field.sprint">Sprint</label>
     <input type="hidden" id="n_iter">
     <div class="prow-field">
       <button type="button" class="btn pcard" id="n_iter_card" data-i18n-title="picker.chooseSprint.title" title="click to choose a sprint"></button>
@@ -651,6 +651,8 @@
         <div class="setup-hint" id="setup-project-hint" aria-live="polite"></div>
       </div>
 
+      <div class="setup-caps" id="setup-caps" aria-live="polite"></div>
+
       <details id="setup-more" class="setup-more">
         <summary data-i18n="setup.moreOptions">More options</summary>
         <label for="setup-expiry-trigger" data-i18n-html="setup.pat.expiryLabel">PAT expiry <span style="color:var(--muted);font-weight:400">(optional — copy from the token page for a validity countdown)</span></label>
@@ -828,6 +830,29 @@
   </div>
 </div>
 
+<!-- Bug report: several ways to send, since mailto: does nothing without a mail app. -->
+<div id="bug-overlay" class="modal-backdrop" style="display:none" role="dialog" aria-modal="true" aria-labelledby="bug-title">
+  <div id="bug-box">
+    <h2 id="bug-title" data-i18n="bugReport.title">Report a bug</h2>
+    <p class="bug-sub" data-i18n="bugReport.intro">Describe what went wrong — steps and a screenshot help the most.</p>
+    <div>
+      <label for="bug-email" data-i18n="bugReport.sendTo">Send to</label>
+      <div class="bug-row">
+        <input id="bug-email" readonly>
+        <button type="button" class="btn" id="bug-copy-email"><ui-icon name="copy"></ui-icon> <span data-i18n="common.copy">Copy</span></button>
+      </div>
+    </div>
+    <div class="bug-apps">
+      <a class="btn save" id="bug-mailto" data-i18n="bugReport.openApp">Open email app</a>
+      <a class="btn" id="bug-gmail" target="_blank" rel="noopener noreferrer">Gmail</a>
+      <a class="btn" id="bug-outlook" target="_blank" rel="noopener noreferrer">Outlook</a>
+    </div>
+    <button type="button" class="btn" id="bug-copy-text"><ui-icon name="copy"></ui-icon> <span data-i18n="bugReport.copyText">Copy report text</span></button>
+    <div id="bug-status" aria-live="polite"></div>
+    <div id="bug-actions"><button type="button" class="btn" id="bug-close" data-i18n="common.close">Close</button></div>
+  </div>
+</div>
+
 <!-- Command palette (Ctrl/Cmd+K): fuzzy-find loaded items + quick actions. -->
 <div id="palette">
   <div id="palette-box">
@@ -843,6 +868,7 @@
 <script src="src/core/lib.js"></script>
 <script src="src/components/i18n.js"></script>
 <script src="src/core/api/core.js"></script>
+<script src="src/core/api/capabilities.js"></script>
 <script src="src/core/api/http-auth.js"></script>
 <script src="src/core/api/query.js"></script>
 <script src="src/core/api/endpoints.js"></script>
@@ -851,6 +877,7 @@
 <script src="src/core/api/time.js"></script>
 <script src="src/core/api/facade.js"></script>
 <script src="src/components/markdown-editor.js"></script>
+<script src="src/components/caps-hint.js"></script>
 <script src="src/components/card-picker.js"></script>
 <script src="src/components/tags-editor.js"></script>
 <script src="src/components/date-range-picker.js"></script>
@@ -862,13 +889,16 @@
 <script src="src/components/pro-features.js"></script>
 <script src="src/components/filter-builder-modal.js"></script>
 <script src="src/components/filter-manager.js"></script>
+<script src="src/ai/ai-shared.js"></script>
 <script src="src/ai/ai-provider.js"></script>
 <script src="src/ai/chrome-prompt-provider.js"></script>
 <script src="src/ai/custom-cloud-provider.js"></script>
 <script src="src/ai/hosted-cloud-provider.js"></script>
 <script src="src/ai/prompts/search-prompt.js"></script>
 <script src="src/ai/prompts/summarize-prompt.js"></script>
+<script src="src/ai/ai-search-lib.js"></script>
 <script src="src/ai/ai-search-service.js"></script>
+<script src="src/components/ai-settings-dialog.js"></script>
 <script src="src/components/ai-search-dialog.js"></script>
 <script src="src/ai/ai-summarizer.js"></script>
 <script src="src/ai/ai-edit-lib.js"></script>

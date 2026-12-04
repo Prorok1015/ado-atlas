@@ -161,7 +161,8 @@ function getFilterFields() {
       displayName: val.name || key,
       type: neutralType,
       allowedValues: val.allowedValues || null,
-      operators: operators
+      operators: operators,
+      aiNoise: isAiNoiseField(key, val)
     });
   }
   return fields;

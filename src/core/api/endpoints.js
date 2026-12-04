@@ -541,9 +541,11 @@ async function getAssignees() {
 // piece needed to render a real ADO mention anchor (data-vss-mention) that
 // triggers a notification. Falls back to filtering the cached team roster when
 // the endpoint is unavailable (PAT scope too narrow, or 404 on some tenants).
-// Set once the org refuses IdentityPicker (token scope): asking again on every keystroke
-// only fills the console with 401s, and the team roster fallback is already in use.
-let identityPickerDenied = false;
+// Once the token is known to lack Identity · Read, asking again on every keystroke only fills
+// the console with 401s; the team roster fallback is already in use.
+function identityPickerDenied() {
+  return typeof AdoCaps !== "undefined" && AdoCaps.store.get("identitySearch") === "denied";
+}
 
 async function searchIdentities(q, limit) {
   q = (q || "").trim();
@@ -561,38 +563,101 @@ async function searchIdentities(q, limit) {
     (r.id && r.id.toLowerCase() === lq)
   );
   
-  if (localMatches.length > 0 || identityPickerDenied) {
+  if (localMatches.length > 0 || identityPickerDenied()) {
     return localMatches.slice(0, limit);
   }
   
-  const o = await orgUrl();
   try {
-    const body = {
-      query: q,
-      identityTypes: ["user", "group"],
-      operationScopes: ["ims", "source"],
-      options: { MinResults: 1, MaxResults: limit },
-      properties: ["DisplayName", "Mail", "SubjectDescriptor", "Account"],
-    };
-    const r = await req("POST", `${o}/_apis/IdentityPicker/Identities?api-version=7.1-preview.1`, body, undefined, { suppress401Event: true });
-    const out = [];
-    for (const set of (r.results || [])) {
-      for (const id of (set.identities || [])) {
-        out.push({
-          displayName: id.displayName || "",
-          mail: id.mail || "",
-          descriptor: id.subjectDescriptor || "",
-          isGroup: (id.entityType || "").toLowerCase() === "group",
-          id: id.entityId || id.localId || ""
-        });
-      }
-    }
+    const out = await identityPicker(q, limit, ["user", "group"]);
     if (out.length) return out.slice(0, limit);
-  } catch (e) {
-    if (e && (e.status === 401 || e.status === 403 || /HTTP 40[13]/.test(e.message || ''))) identityPickerDenied = true;
-  }
+  } catch (_) { /* req() records a scope denial; the roster matches below are the fallback */ }
   
   return localMatches.slice(0, limit);
+}
+
+// Connect dialog: what a token can do in org/project, before anything is saved. Each probe
+// is one cheap read; 401/403 = "denied", 404 = "missing" (project not found). Writes can't be
+// probed without writing, so workItemsWrite is learned from the first real save instead.
+async function probeCapabilities(org, project, options) {
+  const base = `https://dev.azure.com/${encodeURIComponent(org)}`;
+  const opts = { ...options, suppress401Event: true, capsProbe: true };
+  const run = async fn => {
+    try { await fn(); return "ok"; }
+    catch (e) {
+      if (e && e.name === "AbortError") throw e;
+      if (e && (e.status === 401 || e.status === 403)) return "denied";
+      return e && e.status === 404 ? "missing" : "error";
+    }
+  };
+  const [workItems, projectTeam, identitySearch] = await Promise.all([
+    run(() => req("POST", `${base}/${encodeURIComponent(project)}/_apis/wit/wiql?$top=1&${API_VERSION}`,
+      { query: "SELECT [System.Id] FROM WorkItems WHERE [System.TeamProject] = @project" }, undefined, opts)),
+    run(() => req("GET", `${base}/_apis/projects/${encodeURIComponent(project)}/teams?$top=1&${API_VERSION}`, undefined, undefined, opts)),
+    run(() => req("POST", `${base}/_apis/IdentityPicker/Identities?api-version=7.1-preview.1`, {
+      query: "a", identityTypes: ["user"], operationScopes: ["ims", "source"],
+      options: { MinResults: 1, MaxResults: 1 }, properties: ["DisplayName"],
+    }, undefined, opts)),
+  ]);
+  return { workItems, projectTeam, identitySearch };
+}
+
+async function identityPicker(q, limit, identityTypes) {
+  const o = await orgUrl();
+  const body = {
+    query: q,
+    identityTypes,
+    operationScopes: ["ims", "source"],
+    options: { MinResults: 1, MaxResults: limit },
+    properties: ["DisplayName", "Mail", "SignInAddress", "SubjectDescriptor", "Account"],
+  };
+  const r = await req("POST", `${o}/_apis/IdentityPicker/Identities?api-version=7.1-preview.1`, body, undefined, { suppress401Event: true });
+  const out = [];
+  for (const set of (r.results || [])) {
+    for (const id of (set.identities || [])) {
+      out.push({
+        displayName: id.displayName || "",
+        mail: id.mail || id.signInAddress || "",
+        descriptor: id.subjectDescriptor || "",
+        isGroup: (id.entityType || "").toLowerCase() === "group",
+        id: id.entityId || id.localId || ""
+      });
+    }
+  }
+  return out;
+}
+
+// Assigned picker: org users beyond the roster. null = not searchable (token lacks
+// Identity · Read), so the picker skips the call instead of collecting 401s per keystroke.
+async function searchOrgUsers(q, limit) {
+  q = (q || "").trim();
+  if (q.length < 2 || identityPickerDenied()) return null;
+  try {
+    return (await identityPicker(q, Math.min(Math.max(limit | 0 || 8, 1), 25), ["user"])).filter(p => !p.isGroup);
+  } catch (e) {
+    if (e && e.capability === "identitySearch") return null;
+    throw e;
+  }
+}
+
+async function rosterPeople() {
+  return getTeamRoster();
+}
+
+// Email per display name for System.AssignedTo writes. The roster seeds it; a pick from the
+// org search overrides it, which also settles two people sharing one display name.
+const pickedAssignees = new Map();
+function rememberAssignee(displayName, mail) {
+  if (displayName) pickedAssignees.set(String(displayName).toLowerCase(), mail || "");
+}
+function assigneeValue(name) {
+  if (!name || typeof name !== "string") return name;
+  const k = name.toLowerCase();
+  let mail = pickedAssignees.get(k);
+  if (mail === undefined && teamRosterCache) {
+    const hit = teamRosterCache.find(r => r.displayName.toLowerCase() === k);
+    mail = hit ? hit.mail : "";
+  }
+  return AdoLib.assignedToValue(name, mail);
 }
 
 // Distinct tags seen on recent items (no dedicated tag endpoint exists for a

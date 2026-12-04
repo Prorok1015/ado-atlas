@@ -555,9 +555,16 @@ Capability flags (`canCreateItem`, `canCreateSprint`, `canEditSprint`) are **res
 project switch** in `init.js:95`. Add a new flag → reset it there, or switching to a project where
 the user *does* have the right leaves the button hidden.
 
-**401 is different and event-based:** `http-auth.js:147` dispatches `ado-401`, handled once in
-`app.js:550`. That is the **only** custom-event bus in this codebase. Modules otherwise talk by
+**401 is different and event-based:** `req()` in `http-auth.js` dispatches `ado-401`, handled once in
+`app.js`. That is the **only** custom-event bus in this codebase. Modules otherwise talk by
 direct call (`App.board.renderBoard()`). Don't introduce a second bus.
+
+**Not every 401 means "reconnect".** A valid PAT can lack one scope (Identity, Project and Team…),
+and ADO answers that with the same 401. `AdoCaps.capabilityFor()` (`src/core/api/capabilities.js`)
+maps each endpoint to a capability; a 401 on anything but a core work-item read is re-checked with
+one `connectionData` call first. Token fine → the denial is recorded per connection, the error gets
+`err.capability`, and **no** `ado-401` fires. New endpoint for a new scope → add it to
+`CAPABILITIES` + `capabilityFor`, and show the degradation where it bites (`CapsHint`), not as an error.
 
 ## 28. Fan-out goes through `api.pool` — never a bare `Promise.all` over ids
 

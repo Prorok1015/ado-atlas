@@ -34,10 +34,18 @@ async function batchFetch(ids, fields, signal) {
   return ids.map(i => byId[i]).filter(Boolean);
 }
 
-// Generic list (mirrors AdoClient.list). Returns an array of nodeOf() shapes.
-async function list({ wtype, parent, text, order, filters, signal } = {}) {
+// How many items a filter matches: the WIQL id query alone, no batch fetch (AI search shows it
+// before applying). Capped like list(); `capped` means there are at least `n`.
+async function count({ text, filters, signal } = {}) {
+  const ids = await wiqlIds(await listWiql({ text, filters }), LIST_CAP, signal);
+  return { n: ids.length, capped: ids.length >= LIST_CAP };
+}
+
+// The WIQL behind list() and count().
+async function listWiql({ wtype, parent, text, order, filters } = {}) {
   const where = ["[System.TeamProject] = @project"];
-  for (const c of buildClauses(filters || {})) where.push(c);
+  // Bracketed so an OR inside one clause can never widen the project scope.
+  for (const c of buildClauses(filters || {})) where.push(`(${c})`);
   if (filters && filters.followed && filters.followed.in && filters.followed.in.includes('yes')) {
     const { org, project } = await getConfig();
     let followedItems = {};
@@ -74,8 +82,12 @@ async function list({ wtype, parent, text, order, filters, signal } = {}) {
   } else if (order === "createddate_desc") {
     orderBy = `[${FIELD_REGISTRY.createddate.ref}] DESC, [${FIELD_REGISTRY.id.ref}]`;
   }
-  const wiql = `SELECT [${FIELD_REGISTRY.id.ref}] FROM WorkItems WHERE ` + where.join(" AND ") + " ORDER BY " + orderBy;
-  const ids = await wiqlIds(wiql, LIST_CAP, signal);
+  return `SELECT [${FIELD_REGISTRY.id.ref}] FROM WorkItems WHERE ` + where.join(" AND ") + " ORDER BY " + orderBy;
+}
+
+// Generic list (mirrors AdoClient.list). Returns an array of nodeOf() shapes.
+async function list({ wtype, parent, text, order, filters, signal } = {}) {
+  const ids = await wiqlIds(await listWiql({ wtype, parent, text, order, filters }), LIST_CAP, signal);
   const items = await batchFetch(ids, null, signal);
   const out = items.map(x => mapWorkItem(x)); // NOTE: descField is not passed here, falling back to System.Description
   // Flag (don't hide) when the LIST_CAP guard kicked in so the UI can warn the

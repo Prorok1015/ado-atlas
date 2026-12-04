@@ -123,33 +123,33 @@
     }
 
     async promptJSON(systemPrompt, userMessage, schema, options = {}) {
-      const augmentedPrompt = systemPrompt + "\n\nRespond ONLY with valid JSON matching this schema:\n" + JSON.stringify(schema);
-      const raw = await this.prompt(augmentedPrompt, userMessage, options);
-      try {
-        const extracted = this.extractJSON(raw);
-        return JSON.parse(extracted);
-      } catch (e) {
-        console.warn("Custom Cloud AI returned invalid JSON:", e.message);
-        // Fallback or repair
-        return JSON.parse(this.extractJSON(raw));
-      }
+      const S = global.AIShared;
+      const opts = schema ? { ...options, responseSchema: schema } : options;
+      const raw = await this.prompt(systemPrompt, userMessage, opts);
+      const parsed = S.parseJsonLoose(raw);
+      if (parsed !== undefined) return parsed;
+      // One paid retry, only when the local repair could not recover anything.
+      console.warn("Cloud AI returned invalid JSON, asking once more:", raw);
+      const messages = [
+        { role: 'user', content: userMessage },
+        { role: 'assistant', content: String(raw == null ? '' : raw) },
+        { role: 'user', content: 'That was not valid JSON. Reply again with ONLY the corrected JSON value and no other text.' }
+      ];
+      const retry = await this._callAPI(systemPrompt, messages, opts);
+      const repaired = S.parseJsonLoose(retry);
+      if (repaired === undefined) throw new Error("The AI answer was not valid JSON.");
+      return repaired;
     }
 
     extractJSON(text) {
-      if (!text) return "";
-      let json = text.trim();
-      const codeBlockRegex = /```(?:json)?\s*([\s\S]*?)\s*```/i;
-      const match = json.match(codeBlockRegex);
-      if (match) {
-        json = match[1];
-      }
-      json = json.trim();
-      const firstBrace = json.indexOf('{');
-      const lastBrace = json.lastIndexOf('}');
-      if (firstBrace !== -1 && lastBrace !== -1 && lastBrace > firstBrace) {
-        json = json.substring(firstBrace, lastBrace + 1);
-      }
-      return json.trim();
+      return global.AIShared.extractJSON(text);
+    }
+
+    // Models that think before answering; they take a reasoning setting and reject temperature.
+    isReasoningModel() {
+      const m = String(this.config.modelName || '').toLowerCase();
+      if (this.config.providerType === 'openai') return isOpenAIReasoningModel(m);
+      return /^gemini-(2\.5|[3-9])/.test(m);
     }
 
     async createSession(systemPrompt, options = {}) {
@@ -237,6 +237,22 @@
     }
 
     async _callAPI(systemPrompt, messages, options = {}) {
+      const useSchema = !!options.responseSchema && !this._schemaUnsupported;
+      try {
+        return await this._request(systemPrompt, messages, options, useSchema);
+      } catch (e) {
+        // Older models reject structured output (or a thinking setting); fall back to plain JSON
+        // instructions once, and stop asking for the rest of the session.
+        if ((useSchema || options.reasoning) && e.status === 400 && /response_format|json_schema|responseSchema|response_schema|responseMimeType|response_mime_type|reasoning|thinking|schema/i.test(e.message || '')) {
+          const schemaRejected = /response_format|json_schema|responseSchema|response_schema|responseMimeType|response_mime_type|schema/i.test(e.message || '');
+          if (schemaRejected) this._schemaUnsupported = true;
+          return await this._request(systemPrompt, messages, { ...options, reasoning: undefined }, useSchema && !schemaRejected);
+        }
+        throw e;
+      }
+    }
+
+    async _request(systemPrompt, messages, options, useSchema) {
       const type = this.config.providerType;
       const apiKey = this.config.apiKey;
       const model = this.config.modelName;
@@ -249,9 +265,19 @@
           messages: [
             { role: 'system', content: systemPrompt },
             ...messages
-          ],
-          temperature: temp
+          ]
         };
+        if (isOpenAIReasoningModel(model)) {
+          if (options.reasoning) body.reasoning_effort = options.reasoning;
+        } else {
+          body.temperature = temp;
+        }
+        if (useSchema) {
+          body.response_format = {
+            type: 'json_schema',
+            json_schema: { name: options.schemaName || 'result', schema: options.responseSchema, strict: true }
+          };
+        }
         const response = await this._fetch(url, {
           method: 'POST',
           headers: {
@@ -263,13 +289,13 @@
         });
         if (!response.ok) {
           const errText = await response.text();
-          throw new Error(`OpenAI API returned status ${response.status}: ${errText}`);
+          throw httpError(`OpenAI API returned status ${response.status}: ${errText}`, response.status);
         }
         const resJson = await response.json();
         return resJson.choices[0].message.content;
       } else {
-        // gemini
-        const url = `${BASE_URLS.gemini}/v1/models/${model}:generateContent`;
+        // v1beta: structured output and thinking settings are documented there.
+        const url = `${BASE_URLS.gemini}/v1beta/models/${model}:generateContent`;
         
         const contents = [];
         if (systemPrompt) {
@@ -288,12 +314,15 @@
           parts: [{ text: m.content }]
         })));
 
-        const body = {
-          contents: contents,
-          generationConfig: {
-            temperature: temp
-          }
-        };
+        const generationConfig = { temperature: temp };
+        if (useSchema) {
+          generationConfig.responseMimeType = 'application/json';
+          generationConfig.responseSchema = toGeminiSchema(options.responseSchema);
+        }
+        if (options.reasoning === 'high' && this.isReasoningModel()) {
+          generationConfig.thinkingConfig = /^gemini-2\.5/i.test(model) ? { thinkingBudget: 4096 } : { thinkingLevel: 'HIGH' };
+        }
+        const body = { contents, generationConfig };
 
         const response = await this._fetch(url, {
           method: 'POST',
@@ -306,15 +335,39 @@
         });
         if (!response.ok) {
           const errText = await response.text();
-          throw new Error(`Gemini API returned status ${response.status}: ${errText}`);
+          throw httpError(`Gemini API returned status ${response.status}: ${errText}`, response.status);
         }
         const resJson = await response.json();
         if (!resJson.candidates || !resJson.candidates[0] || !resJson.candidates[0].content) {
           throw new Error("Gemini API returned empty response candidates. Check API key/model permissions.");
         }
-        return resJson.candidates[0].content.parts[0].text;
+        // Thinking models may return thought parts first; the answer is the text part(s).
+        return (resJson.candidates[0].content.parts || []).filter(p => !p.thought && typeof p.text === 'string').map(p => p.text).join('');
       }
     }
+  }
+
+  function httpError(message, status) {
+    const e = new Error(message);
+    e.status = status;
+    return e;
+  }
+
+  // o1/o3/o4… and gpt-5 reject `temperature` and take `reasoning_effort` instead.
+  function isOpenAIReasoningModel(model) {
+    return /^(o\d|gpt-5)/i.test(String(model || ''));
+  }
+
+  // Gemini's responseSchema is an OpenAPI subset without additionalProperties.
+  function toGeminiSchema(schema) {
+    if (Array.isArray(schema)) return schema.map(toGeminiSchema);
+    if (!schema || typeof schema !== 'object') return schema;
+    const out = {};
+    for (const [k, v] of Object.entries(schema)) {
+      if (k === 'additionalProperties' || k === '$schema') continue;
+      out[k] = (v && typeof v === 'object') ? toGeminiSchema(v) : v;
+    }
+    return out;
   }
 
   if (global.aiProviderRegistry) {
@@ -323,6 +376,8 @@
   CustomCloudProvider.BASE_URLS = BASE_URLS;
   CustomCloudProvider.baseUrlFor = baseUrlFor;
   CustomCloudProvider.hasUnsupportedEndpoint = hasUnsupportedEndpoint;
+  CustomCloudProvider.isOpenAIReasoningModel = isOpenAIReasoningModel;
+  CustomCloudProvider.toGeminiSchema = toGeminiSchema;
   global.CustomCloudProvider = CustomCloudProvider;
 
 })(typeof globalThis !== 'undefined' ? globalThis : window);

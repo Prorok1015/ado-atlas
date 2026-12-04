@@ -9,7 +9,7 @@
   // auth (Microsoft Entra ID OAuth)
   oauthSignIn, signOut, oauthRedirectUri, getAccessToken, isOAuthExpiredError, oauthErrorMessage,
   // setup picker (org / project discovery)
-  orgs, projects, patUser,
+  orgs, projects, patUser, probeCapabilities,
   // primitives
   // primitives
   me, iterations, areas, states, workItemTypes, hasWorkItemType, getWorkItemTypeFields, getDescriptionFieldForType, createSprint, updateSprintDates, assignees: getAssignees, tags, browserUrl,
@@ -18,6 +18,7 @@
   // list / search / children / parents
   roots: ({ text, order, filters } = {}) => list({ text, order, filters }),
   search: ({ text, order, filters, signal } = {}) => list({ text, order, filters, signal }),
+  count,
   children: (wid, order) => list({ parent: wid, order }),
   parents, childCounts,
   // graph
@@ -28,6 +29,8 @@
   item, updateItem, comment, comments, updateComment, deleteComment, addCommentReaction, removeCommentReaction, commentReactionUsers, history, createItem, deleteItem, setParent,
   // attachments + identities (description editor: upload / link / delete / @-mention)
   uploadAttachment, addAttachmentLink, removeAttachmentLink, fetchAttachmentBlob, searchIdentities,
+  // Assigned picker: org-wide user search + the System.AssignedTo value form
+  searchOrgUsers, rosterPeople, rememberAssignee, assigneeValue,
   // time
   times, timeline,
   // utils

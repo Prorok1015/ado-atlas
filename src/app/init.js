@@ -275,8 +275,14 @@ async function loadIdentity(){
   $('assignees').innerHTML=['me',...assignees].map(a=>`<option value="${String(a).replace(/"/g,'&quot;')}">`).join('');
   App.filters.renderFilters();                          // re-render so Assigned chips include people
   loadFilterData().then(App.filters.renderFilters);     // states/tags/sprints fill in async (don't block first paint)
-  if(currentUser)$('s_me').title='assign to me ('+currentUser+')';
+  applyMeTitles();
 }
+// "assign to me (Name)" on every me-button; re-applied after a language switch (applyDOM resets titles).
+function applyMeTitles(){
+  if(!currentUser)return;
+  ['s_me','c_me','n_me'].forEach(id=>{const b=$(id);if(b)b.title=window.i18n.t('picker.assignToMe.named',{name:currentUser});});
+}
+if(window.i18n&&window.i18n.onChange)window.i18n.onChange(applyMeTitles);
 // Populate the data-driven filter chips from the project itself (in parallel):
 //   - State: union of states across all work-item types (falls back to a static list)
 //   - Tags:  distinct tags sampled from recent items
@@ -664,6 +670,11 @@ function wireEditorAndKeys(){
   // command palette (Ctrl/Cmd+K)
   document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.code==='KeyK'&&!e.altKey){e.preventDefault();
     $('palette').classList.contains('show')?App.palette.closePalette():App.palette.openPalette();}});
+  // AI search (Ctrl/Cmd+Shift+F): unused elsewhere in the app; Chrome doesn't bind it on pages.
+  document.addEventListener('keydown',e=>{
+    if(!(e.ctrlKey||e.metaKey)||!e.shiftKey||e.altKey||e.code!=='KeyF'||!window.AISearchDialog)return;
+    if($('setup-overlay').classList.contains('show'))return;
+    e.preventDefault();window.AISearchDialog.toggle();});
   // undo / redo — keyed on e.code (physical key), so it works on non-Latin
   // keyboard layouts; native text-undo wins inside fields.
   document.addEventListener('keydown',e=>{

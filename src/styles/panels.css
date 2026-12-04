@@ -19,8 +19,14 @@ a.adolink{color:var(--accent);font-size:0.923rem;text-decoration:none}
 #morepanel .mrow{display:flex;align-items:center;justify-content:space-between;gap:0.923rem}
 #morepanel .ml{color:var(--muted);font-size:0.846rem;text-transform:uppercase;letter-spacing:.0.308rem;white-space:nowrap}
 #morepanel select{min-width:7.077rem}
+/* Size the (custom) selects to their content so "2 days" never wraps inside the trigger. */
+#morepanel .custom-select-trigger{white-space:nowrap}
+#morepanel .custom-select-container{flex:none}
 #morepanel .mrow-full{margin-top:2px;padding-top:0.692rem;border-top:1px solid var(--line)}
 #morepanel .mrow-full .btn{width:100%}
+/* Token lacks an optional scope (AdoCaps) — the connection entry says so */
+.caps-limited{margin-left:0.462rem;padding:0 0.462rem;border-radius:999px;font-size:0.769rem;line-height:1.5;color:#d29922;border:1px solid currentColor}
+body.light .caps-limited{color:#9a6700}
 #morebtn.on{background:var(--accent);color:#fff;border-color:var(--accent)}
 
 /* ---- Export dropdown panel styling ---- */
@@ -189,10 +195,11 @@ a.adolink{color:var(--accent);font-size:0.923rem;text-decoration:none}
 #palette-list{max-height:46vh;overflow:auto}
 .prow{display:flex;align-items:center;gap:0.615rem;padding:0.615rem 1.231rem;cursor:pointer;font-size:1rem}
 .prow.on{background:rgba(47,111,237,0.18)}
-.prow .pkind{font-size:0.769rem;text-transform:uppercase;letter-spacing:.0.308rem;color:var(--muted);flex:none;width:3.538rem}
+.prow .pkind{font-size:0.769rem;text-transform:uppercase;letter-spacing:.0.308rem;color:var(--muted);flex:none;min-width:3.538rem;white-space:nowrap}
 .prow .ptitle{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .prow .pbadge{font-size:0.769rem;border-radius:0.769rem;padding:1px 0.538rem;color:#fff;flex:none}
 #palette-foot{border-top:1px solid var(--line);padding:0.462rem 1.231rem;color:var(--muted);font-size:0.846rem}
 
-/* The full label pushed the toolbar onto a second row below ~1440px; the icon and tooltip are enough there. */
-@media (max-width:1439px){#boardcols_btn>span[data-i18n="board.cols.label"]{display:none}}
+/* Icon-only (tooltip still says it) whenever the label would push the toolbar onto a second row —
+   set by fitToolbar() in layout.js, so it works for any language's label length. */
+#bar.bar-compact #boardcols_btn>span[data-i18n="board.cols.label"]{display:none}

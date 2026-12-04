@@ -27,6 +27,8 @@
     pat: { state: 'idle', user: '', org: '', seq: 0, timer: null },
     oauth: { signedIn: false, account: '', orgs: null, seq: 0 },
     projSeq: 0,
+    // Probe results for one org/project/token (key); Connect stays off while a required one fails.
+    caps: { seq: 0, key: '', state: 'idle', result: null, timer: null },
   };
 
   function shown(id) { return $(id).style.display !== 'none'; }
@@ -63,7 +65,7 @@
     if (setupProviderMode !== 'ado') { $('setup-save').disabled = false; show('setup-save', true); return; }
     // The Microsoft button is the call to action until there is an account to connect.
     show('setup-save', setupAuthMode === 'pat' || conn.oauth.signedIn);
-    $('setup-save').disabled = !(authReady() && selectedOrg() && selectedProject());
+    $('setup-save').disabled = !(authReady() && selectedOrg() && selectedProject()) || requiredCapFailed();
   }
 
   function orgNotFoundText(org) {
@@ -71,7 +73,7 @@
   }
   function requestErrorText(e) {
     if (e && e.status === 401) return t('setup.pat.err401', 'Azure DevOps rejected this token. It may have expired, or it was created without the Work Items scope.');
-    if (e && e.status === 403) return t('setup.pat.err403', 'This token is missing permissions. Create one with the Work Items (Read & write) and Project and Team (Read) scopes.');
+    if (e && e.status === 403) return t('setup.pat.err403', { work: AdoCaps.CAPABILITIES.workItemsWrite.scope, project: AdoCaps.CAPABILITIES.projectTeam.scope });
     if (e && e.status) return t('setup.err.http', 'Azure DevOps returned an error (HTTP {status}). Try again in a moment.', { status: e.status });
     return t('setup.err.network', 'Couldn’t reach Azure DevOps. Check your connection and try again.');
   }
@@ -130,9 +132,108 @@
   }
   function renderPatNeeds() {
     setInvalid('setup-pat', false);
-    setHint('setup-pat-hint', '', htmlEsc(t('setup.pat.needs', 'Needs')) + ' '
-      + `<span class="setup-chip">${htmlEsc(t('setup.pat.scopeWork', 'Work Items · Read & write'))}</span>`
-      + `<span class="setup-chip">${htmlEsc(t('setup.pat.scopeProject', 'Project and Team · Read'))}</span>`);
+    // Scope chips stay in ADO's English wording in every language (see AdoCaps.CAPABILITIES).
+    const C = AdoCaps.CAPABILITIES, chip = cap => `<span class="setup-chip">${htmlEsc(C[cap].scope)}</span>`;
+    setHint('setup-pat-hint', '', `<span class="setup-chips"><span>${htmlEsc(t('setup.pat.needs', 'Needs'))}</span>`
+      + chip('workItemsWrite') + chip('projectTeam') + '</span>'
+      + `<span class="setup-chips"><span>${htmlEsc(t('setup.pat.optionalScopes', 'Optional, for @mentions across the organization'))}</span>`
+      + chip('identitySearch') + '</span>');
+  }
+  /* ---------- what the token can do (capability probes) ---------- */
+  function capsKey() {
+    const auth = setupAuthMode === 'pat' ? 'pat:' + $('setup-pat').value.trim() : 'oauth';
+    return [selectedOrg(), selectedProject(), auth].join('|');
+  }
+  function requiredCapFailed() {
+    const c = conn.caps;
+    if (c.state !== 'done' || c.key !== capsKey()) return false;
+    return c.result.workItems === 'denied' || c.result.workItems === 'missing';
+  }
+  function resetCaps() {
+    clearTimeout(conn.caps.timer);
+    conn.caps.seq++;
+    Object.assign(conn.caps, { key: '', state: 'idle', result: null });
+    renderCaps();
+  }
+  function scheduleCapsProbe(delay) {
+    clearTimeout(conn.caps.timer);
+    conn.caps.seq++;
+    conn.caps.timer = setTimeout(probeCaps, delay || 0);
+  }
+  async function probeCaps() {
+    const org = selectedOrg(), project = selectedProject();
+    if (!authReady() || !org || !project) { resetCaps(); updateConnect(); return; }
+    const key = capsKey();
+    if (conn.caps.key === key && conn.caps.state !== 'idle') return;
+    const my = ++conn.caps.seq;
+    Object.assign(conn.caps, { key, state: 'checking', result: null });
+    renderCaps();
+    const auth = setupAuthMode === 'pat' ? 'Basic ' + btoa(':' + $('setup-pat').value.trim()) : undefined;
+    let result;
+    try {
+      result = await timed(signal => api.probeCapabilities(org, project, { auth, signal }));
+    } catch (e) {
+      result = { workItems: 'error', projectTeam: 'error', identitySearch: 'error' };
+    }
+    if (my !== conn.caps.seq) return;
+    Object.assign(conn.caps, { state: 'done', result });
+    renderCaps();
+    updateConnect();
+  }
+  function capRow(cls, icon, html) {
+    return `<div class="setup-cap ${cls}"><span class="setup-cap-ic" aria-hidden="true">${icon}</span><span>${html}</span></div>`;
+  }
+  function renderCaps() {
+    const el = $('setup-caps');
+    if (!el) return;
+    const c = conn.caps;
+    if (c.state === 'idle' || setupProviderMode !== 'ado') { el.innerHTML = ''; return; }
+    if (c.state === 'checking') {
+      el.innerHTML = capRow('pending', '…', htmlEsc(t('caps.checking', 'Checking what this token can do…')));
+      return;
+    }
+    if (c.result.workItems === 'missing') {
+      el.innerHTML = capRow('err', '✕', htmlEsc(t('caps.projectMissing', 'Project “{project}” wasn’t found in {org}.', { project: selectedProject(), org: selectedOrg() })));
+      return;
+    }
+    const C = AdoCaps.CAPABILITIES;
+    const label = cap => htmlEsc(t(C[cap].labelKey, C[cap].label));
+    const needs = scope => t('caps.needs', 'Needs {scope}.', { scope: bold('“' + scope + '”') });
+    const rows = [];
+    for (const cap of ['workItems', 'projectTeam', 'identitySearch']) {
+      const st = c.result[cap];
+      // A token that can read but not write is still caught on the first save; ask for both up front.
+      const scope = cap === 'workItems' ? C.workItemsWrite.scope : C[cap].scope;
+      if (st === 'ok') rows.push(capRow('ok', '✓', label(cap)));
+      else if (st === 'denied' && C[cap].required) rows.push(capRow('err', '✕', `<b>${label(cap)}</b> — ${htmlEsc(t(C[cap].whyKey, C[cap].why))} ${needs(scope)}`));
+      else if (st === 'denied') rows.push(capRow('warn', '⚠', `<b>${label(cap)}</b> ${htmlEsc(t('caps.optional', '(optional)'))} — ${htmlEsc(t(C[cap].whyKey, C[cap].why))} ${needs(scope)}`));
+      else rows.push(capRow('pending', '·', `${label(cap)} — ${htmlEsc(t('caps.couldNotCheck', 'couldn’t check right now'))}`));
+    }
+    el.innerHTML = rows.join('');
+  }
+  // After Connect the token is saved, so the probe results become this connection's known state.
+  async function recordProbedCaps() {
+    const c = conn.caps;
+    if (c.state !== 'done' || c.key !== capsKey()) return;
+    for (const [cap, st] of Object.entries(c.result)) {
+      if (st === 'ok' || st === 'denied') await AdoCaps.store.record(cap, st);
+    }
+  }
+  function updateCapsMarker() {
+    const el = $('caps-limited');
+    if (!el) return;
+    const denied = (App.backend && App.backend.activeId && App.backend.activeId !== 'ado') ? [] : AdoCaps.store.deniedList();
+    el.style.display = denied.length ? '' : 'none';
+    const C = AdoCaps.CAPABILITIES;
+    el.title = denied.length
+      ? t('caps.limitedTitle', 'Your token is missing some permissions: {list}. Open to see what to add.', {
+        list: denied.map(cap => t(C[cap].labelKey, C[cap].label) + ' (' + C[cap].scope + ')').join(', '),
+      })
+      : '';
+  }
+  function wireCaps() {
+    AdoCaps.store.onChange(updateCapsMarker);
+    AdoCaps.store.load().then(updateCapsMarker, () => {});
   }
   function schedulePatCheck(delay) {
     clearTimeout(conn.pat.timer);
@@ -180,6 +281,7 @@
   /* ---------- organization / project pickers ---------- */
   function resetProjects() {
     conn.projSeq++;
+    resetCaps();
     show('setup-project-block', false);
     $('setup-project-sel').innerHTML = '';
     $('setup-project').value = '';
@@ -231,6 +333,7 @@
     show('setup-project-block', true);
     renderLocHint();
     updateConnect();
+    scheduleCapsProbe();
   }
   async function loadOrgs() {
     const my = ++conn.oauth.seq;
@@ -368,8 +471,8 @@
     // A paste is a finished token; typing gets a pause first.
     $('setup-pat').addEventListener('input', e => schedulePatCheck(e.inputType === 'insertFromPaste' ? 0 : 500));
     $('setup-org').addEventListener('change', () => loadProjects($('setup-org').value));
-    $('setup-project-sel').addEventListener('change', updateConnect);
-    $('setup-project').addEventListener('input', updateConnect);
+    $('setup-project-sel').addEventListener('change', () => { updateConnect(); scheduleCapsProbe(); });
+    $('setup-project').addEventListener('input', () => { updateConnect(); scheduleCapsProbe(600); });
     $('setup-expiry').addEventListener('change', updateSetupExpiryInfo);
     $('setup-expiry').addEventListener('input', updateSetupExpiryInfo);
     $('auth-mode').querySelectorAll('button').forEach(b => { b.onclick = () => setAuthPane(b.dataset.am); });
@@ -382,6 +485,7 @@
     $('oauth-signin').onclick = doOauthSignIn;
     $('oauth-signout').onclick = oauthSignOut;
     $('oauth-tenant-mode').onchange = updateTenantField;
+    wireCaps();
   }
 
   /* ---------- expired Microsoft sign-in (non-blocking re-auth prompt) ---------- */
@@ -798,6 +902,7 @@
         currentUser=conn.pat.user||currentUser;
       }
       projectName=project;
+      await recordProbedCaps();
       updatePatBadge();
       hideSetup();
       btn.textContent=window.i18n.t('setup.connect', 'Connect');
@@ -824,5 +929,6 @@
     updatePatBadge,
     updateSetupExpiryInfo,
     saveSetup,
+    updateCapsMarker,
   };
 })(window.App);

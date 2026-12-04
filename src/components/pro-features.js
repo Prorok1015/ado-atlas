@@ -25,9 +25,13 @@
     style.textContent = `
       .rm-backdrop{position:fixed;inset:0;background:rgba(8,10,18,.55);backdrop-filter:blur(4px);display:none;align-items:center;justify-content:center;}
       .rm-backdrop.show{display:flex;}
-      .rm-panel{position:relative;width:min(880px,94vw);max-height:90vh;overflow:auto;border-radius:16px;color:var(--txt);
+      .rm-panel{position:relative;width:min(880px,94vw);max-height:90vh;display:flex;flex-direction:column;overflow:hidden;border-radius:16px;color:var(--txt);
         background:linear-gradient(160deg,var(--panel) 0%,var(--panel2) 100%);
-        border:1px solid var(--line);box-shadow:0 24px 70px rgba(0,0,0,.45);font-family:inherit;padding:26px 28px;}
+        border:1px solid var(--line);box-shadow:0 24px 70px rgba(0,0,0,.45);font-family:inherit;padding:0;}
+      /* Title + close stay put; only the list scrolls (long translations made the last card look cut off). */
+      .rm-top{flex:none;padding:26px 56px 4px 28px;}
+      .rm-scroll{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:6px 28px 26px;
+        -webkit-mask-image:linear-gradient(to bottom,#000 calc(100% - 22px),transparent);mask-image:linear-gradient(to bottom,#000 calc(100% - 22px),transparent);}
       .rm-head{display:flex;align-items:center;gap:.5em;margin:0 0 4px;}
       .rm-head ui-icon{color:var(--accent);}
       .rm-head h2{font-size:1.2rem;margin:0;font-weight:700;}
@@ -44,7 +48,7 @@
       .rm-tile-desc{color:var(--muted);font-size:.78rem;line-height:1.35;}
       .rm-tag{flex:none;font-size:.6rem;font-weight:700;text-transform:uppercase;letter-spacing:.03em;
         padding:.1rem .4rem;border-radius:.35rem;white-space:nowrap;background:var(--panel2);color:var(--muted);border:1px solid var(--line);}
-      .rm-close{position:absolute;top:14px;right:16px;background:none;border:none;color:var(--muted);font-size:20px;cursor:pointer;line-height:1;}
+      .rm-close{position:absolute;top:14px;right:16px;z-index:1;background:none;border:none;color:var(--muted);font-size:20px;cursor:pointer;line-height:1;}
       .rm-close:hover{color:var(--txt);}
     `;
     document.head.appendChild(style);
@@ -102,11 +106,15 @@
       </div>`).join('');
 
     panelEl.innerHTML = `
-      <button class="rm-close" type="button" aria-label="Close" data-i18n-title="common.close">&times;</button>
-      <div class="rm-head"><ui-icon name="map"></ui-icon><h2 id="rm-title" data-i18n="roadmap.title">Roadmap &amp; ideas</h2></div>
-      <p class="rm-sub" data-i18n="roadmap.subtitle">Ideas that are not built yet. No promises on timing.</p>
-      <p class="rm-contact"></p>
-      ${groupsHtml}
+      <button class="rm-close" type="button" aria-label="Close" data-i18n-title="common.close" data-i18n-aria-label="common.close">&times;</button>
+      <div class="rm-top">
+        <div class="rm-head"><ui-icon name="map"></ui-icon><h2 id="rm-title" data-i18n="roadmap.title">Roadmap &amp; ideas</h2></div>
+        <p class="rm-sub" data-i18n="roadmap.subtitle">Ideas that are not built yet. No promises on timing.</p>
+      </div>
+      <div class="rm-scroll">
+        <p class="rm-contact"></p>
+        ${groupsHtml}
+      </div>
     `;
     backdropEl.appendChild(panelEl);
     document.body.appendChild(backdropEl);

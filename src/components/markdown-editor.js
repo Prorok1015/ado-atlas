@@ -152,7 +152,7 @@ class MarkdownEditor {
 
     const aiBtn = this.container.querySelector('#ai-fmt-btn');
     if (aiBtn) {
-      aiBtn.title = MD_L('md.aiEdit', 'Edit with AI') + (/Mac|iPhone|iPad/.test(navigator.platform || '') ? ' (⌘J)' : ' (Ctrl+J)');
+      aiBtn.title = MD_L('md.aiEdit', 'Edit with AI') + ' (' + (window.i18n && window.i18n.kbd ? window.i18n.kbd(['mod', 'J']) : 'Ctrl+J') + ')';
       aiBtn.addEventListener('mousedown', (e) => {
         e.preventDefault();
       });

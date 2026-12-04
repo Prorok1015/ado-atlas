@@ -46,14 +46,16 @@
 .ppick .psearch{width:100%;box-sizing:border-box;border:0;border-bottom:1px solid var(--line);border-radius:0;background:transparent;color:var(--txt);padding:0.615rem 0.769rem;margin:0;outline:none}
 .ppick .presults{max-height:11.538rem;overflow:auto}   /* ~5 rows; JS refines to exactly 5 */
 .ppick .prow{padding:0.462rem 0.769rem;font-size:0.923rem;white-space:nowrap}
+.ppick .psep{padding:0.385rem 0.769rem 0.231rem;border-top:1px solid var(--line);color:var(--muted);font-size:0.769rem;text-transform:uppercase;letter-spacing:.04em;cursor:default}
+.ppick .prow .pmail{margin-left:auto;font-size:0.808rem;overflow:hidden;text-overflow:ellipsis}
 .ppick .prow .pkind{width:auto;max-width:5.692rem;overflow:hidden;text-overflow:ellipsis}
 
 /* ---- setup modal (first-run / "Settings" gear) ---- */
 #setup-overlay{position:fixed;inset:0;background:rgba(8,11,15,0.85);z-index:10000;display:none;align-items:center;justify-content:center}
 #setup-overlay.show{display:flex}
 /* State colours: separate light values because the dark ones fall under 4.5:1 on white/Paper. */
-#setup-box{--setup-ok:#56d364;--setup-err:#e06c75;background:var(--panel);border:1px solid var(--line);border-radius:0.769rem;padding:1.692rem;width:36.923rem;max-width:92vw;max-height:calc(100vh - 2rem);overflow-y:auto;color:var(--txt)}
-body.light #setup-box{--setup-ok:#1a7f37;--setup-err:#cf222e}
+#setup-box{--setup-ok:#56d364;--setup-err:#e06c75;--setup-warn:#d29922;background:var(--panel);border:1px solid var(--line);border-radius:0.769rem;padding:1.692rem;width:36.923rem;max-width:92vw;max-height:calc(100vh - 2rem);overflow-y:auto;color:var(--txt)}
+body.light #setup-box{--setup-ok:#1a7f37;--setup-err:#cf222e;--setup-warn:#9a6700}
 #setup-box h1{font-size:1.231rem;margin:0 0 0.615rem}
 #setup-box h2{font-size:1.538rem;font-weight:700;margin:0 0 0.615rem}
 #setup-box p{color:var(--muted);font-size:0.923rem;line-height:1.5;margin:0.462rem 0 1.077rem}
@@ -72,7 +74,21 @@ body.light #setup-box{--setup-ok:#1a7f37;--setup-err:#cf222e}
 .setup-hint.ok{color:var(--setup-ok)}
 .setup-hint.err{color:var(--setup-err)}
 .setup-hint b{color:var(--txt);font-weight:600}
-.setup-chip{display:inline-block;margin-left:0.308rem;line-height:1.4;font-size:0.846rem;padding:0.077rem 0.538rem;border-radius:999px;background:var(--panel2);border:1px solid var(--line);color:var(--txt)}
+/* What the token can do (connect dialog probes, setup.js renderCaps) */
+.setup-caps{margin-top:0.615rem;padding:0.462rem 0.692rem;border:1px solid var(--line);border-radius:0.615rem;background:var(--panel2);font-size:0.885rem;line-height:1.5}
+.setup-caps:empty{display:none}
+.setup-cap{display:flex;gap:0.462rem;padding:0.154rem 0}
+.setup-cap-ic{flex:none;width:1rem;text-align:center;font-weight:700}
+.setup-cap.ok .setup-cap-ic{color:var(--setup-ok)}
+.setup-cap.warn .setup-cap-ic{color:var(--setup-warn)}
+.setup-cap.err .setup-cap-ic{color:var(--setup-err)}
+.setup-cap.pending{color:var(--muted)}
+.setup-cap b{color:var(--txt);font-weight:600}
+.setup-cap .setup-cap-why{color:var(--muted)}
+/* Scope chips wrap as a group with even spacing, whatever the label length. */
+.setup-chips{display:flex;flex-wrap:wrap;align-items:center;gap:0.308rem 0.462rem;margin:0.154rem 0}
+.setup-chips .setup-chip{margin-left:0}
+.setup-chip{display:inline-block;margin-left:0.308rem;white-space:nowrap;line-height:1.4;font-size:0.846rem;padding:0.077rem 0.538rem;border-radius:999px;background:var(--panel2);border:1px solid var(--line);color:var(--txt)}
 .setup-label-row{display:flex;justify-content:space-between;align-items:baseline;gap:0.615rem}
 .setup-label-row a{font-size:0.923rem;color:var(--accent);text-decoration:none;white-space:nowrap}
 .setup-label-row a:hover{text-decoration:underline}
@@ -213,15 +229,15 @@ body.light .ms-signin{background:#fff;color:#5e5e5e;border-color:#8c8c8c}
 }
 
 /* ---- custom confirmation / link modals ---- */
-#confirm-overlay, #link-overlay {
+#confirm-overlay, #link-overlay, #bug-overlay {
   z-index: 20000; /* above everything else, including settings / customize overlays */
 }
-#confirm-overlay.show, #link-overlay.show {
+#confirm-overlay.show, #link-overlay.show, #bug-overlay.show {
   display: flex;
   align-items: center;
   justify-content: center;
 }
-#confirm-box, #link-box {
+#confirm-box, #link-box, #bug-box {
   background: var(--panel);
   border: 1px solid var(--line);
   border-radius: 0.923rem;
@@ -259,7 +275,7 @@ body.light .ms-signin{background:#fff;color:#5e5e5e;border-color:#8c8c8c}
   from { opacity: 0; transform: scale(0.96); }
   to { opacity: 1; transform: scale(1); }
 }
-#confirm-box h2, #link-box h2 {
+#confirm-box h2, #link-box h2, #bug-box h2 {
   font-size: 1.154rem;
   margin: 0;
   font-weight: 600;
@@ -271,7 +287,7 @@ body.light .ms-signin{background:#fff;color:#5e5e5e;border-color:#8c8c8c}
   margin: 0;
   line-height: 1.5;
 }
-#confirm-actions, #link-actions {
+#confirm-actions, #link-actions, #bug-actions {
   display: flex;
   gap: 0.615rem;
   justify-content: flex-end;
@@ -281,6 +297,15 @@ body.light .ms-signin{background:#fff;color:#5e5e5e;border-color:#8c8c8c}
   min-width: 6.154rem;
   min-height: 2.462rem;
 }
+
+#bug-box .bug-sub{margin:0;color:var(--muted);font-size:0.923rem;line-height:1.5}
+#bug-box .bug-row{display:flex;gap:0.462rem}
+#bug-box .bug-row input{flex:1;min-width:0}
+#bug-box .bug-apps{display:flex;gap:0.462rem;flex-wrap:wrap}
+#bug-box .bug-apps .btn{flex:1;text-align:center;text-decoration:none;min-height:2.462rem;display:inline-flex;align-items:center;justify-content:center}
+#bug-box .bug-apps #bug-mailto{flex:1.8;white-space:nowrap}
+#bug-box #bug-copy-text{display:inline-flex;align-items:center;justify-content:center;gap:0.385rem;min-height:2.462rem}
+#bug-status{min-height:1.154rem;font-size:0.885rem;color:var(--muted)}
 
 /* ---- collapsed activity styles ---- */
 .sgroup[data-sg="actions"]:not(.expanded) {

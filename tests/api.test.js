@@ -51,6 +51,7 @@ const path = require("node:path");
 const vm = require("node:vm");
 const code = fs.readFileSync(path.resolve(__dirname, "../src/core/api/http-auth.js"), "utf8");
 vm.runInThisContext(code);
+const realReq = global.req;   // later tests stub global.req; capability tests need the real one
 
 let pass = 0, fail = 0;
 
@@ -425,6 +426,173 @@ test("getAccessToken: no tokens → expired error (no interactive flow)", async 
   global.chrome.identity.launchWebAuthFlow = () => { throw new Error("must not open a window"); };
   await assert.rejects(global.getAccessToken(), (e) => global.isOAuthExpiredError(e));
 });
+
+// ---------- token capabilities (capabilities.js) + 401/403 classification in req() ----------
+const AdoCapsReal = require("../src/core/api/capabilities.js");
+
+function memStore(fpRef, nowRef) {
+  let saved = null;
+  const store = AdoCapsReal.createStore({
+    read: async () => saved,
+    write: async (v) => { saved = JSON.parse(JSON.stringify(v)); },
+    fingerprint: async () => (fpRef.fp ? { fp: fpRef.fp, org: "o" } : null),
+    now: () => (nowRef ? nowRef.t : Date.now()),
+  });
+  return { store, saved: () => saved };
+}
+
+test("capabilityFor: maps each endpoint family to its scope", () => {
+  const f = AdoCapsReal.capabilityFor;
+  const O = "https://dev.azure.com/o", P = O + "/p";
+  assert.strictEqual(f("GET", O + "/_apis/connectionData?api-version=7.1-preview"), null);
+  assert.strictEqual(f("POST", O + "/_apis/IdentityPicker/Identities?api-version=7.1-preview.1"), "identitySearch");
+  assert.strictEqual(f("GET", O + "/_apis/projects?stateFilter=wellFormed"), "projectTeam");
+  assert.strictEqual(f("GET", O + "/_apis/projects/p/teams/t/members?api-version=7.1"), "projectTeam");
+  assert.strictEqual(f("GET", O + "/_apis/projects/p?api-version=7.1"), "projectTeam");
+  assert.strictEqual(f("POST", P + "/_apis/wit/wiql?api-version=7.1"), "workItems");
+  assert.strictEqual(f("POST", P + "/_apis/wit/workitemsbatch?api-version=7.1"), "workItems");
+  assert.strictEqual(f("GET", P + "/_apis/wit/workItems/5/updates?api-version=7.1"), "workItems");
+  assert.strictEqual(f("PATCH", P + "/_apis/wit/workitems/5?api-version=7.1"), "workItemsWrite");
+  assert.strictEqual(f("POST", P + "/_apis/wit/workItems/5/comments?api-version=7.1-preview.3"), "workItemsWrite");
+  assert.strictEqual(f("POST", O + "/_apis/wit/$batch?api-version=7.1"), "workItemsWrite");
+  assert.strictEqual(f("POST", O + "/p/team/_apis/work/teamsettings/iterations?api-version=7.1"), "workItemsWrite");
+  assert.strictEqual(f("GET", "https://app.vssps.visualstudio.com/_apis/profile/profiles/me"), null);
+});
+
+test("capability store: record/get/deniedList, and a new token starts clean", async () => {
+  const fp = { fp: "o|pat:aaa" };
+  const { store } = memStore(fp);
+  await store.load();
+  assert.strictEqual(store.get("identitySearch"), "unknown");
+  await store.record("identitySearch", "denied");
+  await store.record("projectTeam", "ok");
+  assert.deepStrictEqual(store.deniedList(), ["identitySearch"]);
+  await store.dismiss("people.identity");
+  assert.ok(store.isDismissed("people.identity"));
+  fp.fp = "o|pat:bbb";
+  store.invalidate();
+  await store.load();
+  assert.strictEqual(store.get("identitySearch"), "unknown");
+  assert.ok(!store.isDismissed("people.identity"));
+  await store.record("nonsense", "denied");
+  assert.deepStrictEqual(store.deniedList(), []);
+});
+
+test("capability store: state survives a reload for the same token; ok clears denied", async () => {
+  const fp = { fp: "o|pat:aaa" };
+  const a = memStore(fp);
+  await a.store.record("identitySearch", "denied");
+  const b = AdoCapsReal.createStore({ read: async () => a.saved(), write: async () => {}, fingerprint: async () => ({ fp: fp.fp, org: "o" }) });
+  await b.load();
+  assert.strictEqual(b.get("identitySearch"), "denied");
+  await a.store.record("identitySearch", "ok");
+  assert.deepStrictEqual(a.store.deniedList(), []);
+});
+
+test("capability store: a denial is re-learned after the TTL (PAT scopes can be edited in place)", async () => {
+  const clock = { t: 1000 };
+  const { store } = memStore({ fp: "o|pat:aaa" }, clock);
+  await store.record("projectTeam", "denied");
+  clock.t += 13 * 60 * 60 * 1000;
+  assert.strictEqual(store.get("projectTeam"), "unknown");
+});
+
+// Drives the real req(): `routes` maps a URL substring to an HTTP status.
+async function withReq(routes, fn) {
+  global.req = realReq;
+  global.MAX_RETRIES = 0;
+  vm.runInThisContext("tokenCheck = null");
+  const events = [];
+  const calls = [];
+  global.window = { dispatchEvent: (e) => events.push(e.type) };
+  global.getConfig = async () => ({ org: "o", project: "p", authMode: "pat", pat: "x" });
+  const { store } = memStore({ fp: "o|pat:x" });
+  global.AdoCaps = { ...AdoCapsReal, store };
+  global.fetch = async (url, init) => {
+    calls.push((init && init.method || "GET") + " " + url);
+    const hit = Object.keys(routes).find(k => url.includes(k));
+    const status = hit ? routes[hit] : 200;
+    return { ok: status < 300, status, headers: { get: () => null }, text: async () => (status < 300 ? "{}" : JSON.stringify({ message: "TF400813: not authorized" })) };
+  };
+  try { return await fn({ events, calls, store }); }
+  finally { delete global.window; delete global.AdoCaps; }
+}
+const ORG = "https://dev.azure.com/o";
+
+test("req: 401 on an optional endpoint with a working token → denied, no reconnect prompt", () => withReq(
+  { IdentityPicker: 401 },
+  async ({ events, calls, store }) => {
+    await assert.rejects(global.req("POST", ORG + "/_apis/IdentityPicker/Identities?api-version=7.1-preview.1", {}),
+      (e) => e.capability === "identitySearch" && e.code === "capability_denied" && e.status === 401);
+    assert.deepStrictEqual(events, []);
+    assert.ok(calls.some(c => c.includes("connectionData")), "token was re-checked");
+    await new Promise(r => setTimeout(r, 0));
+    assert.strictEqual(store.get("identitySearch"), "denied");
+  }));
+
+test("req: 401 on an optional endpoint with a dead token → reconnect prompt, nothing recorded", () => withReq(
+  { IdentityPicker: 401, connectionData: 401 },
+  async ({ events, store }) => {
+    await assert.rejects(global.req("POST", ORG + "/_apis/IdentityPicker/Identities?api-version=7.1-preview.1", {}), (e) => e.status === 401);
+    assert.deepStrictEqual(events, ["ado-401"]);
+    assert.strictEqual(store.get("identitySearch"), "unknown");
+  }));
+
+test("req: 401 on a core read fires ado-401 straight away (no extra request)", () => withReq(
+  { wiql: 401 },
+  async ({ events, calls }) => {
+    await assert.rejects(global.req("POST", ORG + "/p/_apis/wit/wiql?api-version=7.1", { query: "x" }), (e) => e.status === 401);
+    assert.deepStrictEqual(events, ["ado-401"]);
+    assert.ok(!calls.some(c => c.includes("connectionData")));
+  }));
+
+test("req: suppress401Event still suppresses a dead-token prompt", () => withReq(
+  { IdentityPicker: 401, connectionData: 401 },
+  async ({ events }) => {
+    await assert.rejects(global.req("POST", ORG + "/_apis/IdentityPicker/Identities", {}, undefined, { suppress401Event: true }));
+    assert.deepStrictEqual(events, []);
+  }));
+
+test("req: 401 on a write with a working token → message names the scope, no prompt", () => withReq(
+  { "workitems/5": 401 },
+  async ({ events, store }) => {
+    await assert.rejects(global.req("PATCH", ORG + "/p/_apis/wit/workitems/5?api-version=7.1", [{ op: "test", path: "/rev", value: 1 }]),
+      (e) => e.capability === "workItemsWrite" && /Work Items · Read & write/.test(e.message) && /HTTP 401/.test(e.detail));
+    assert.deepStrictEqual(events, []);
+    await new Promise(r => setTimeout(r, 0));
+    assert.strictEqual(store.get("workItemsWrite"), "denied");
+  }));
+
+test("req: 403 on a write keeps 'HTTP 403' (denyOnForbidden) but isn't recorded as a scope denial", () => withReq(
+  { "workitems/5": 403 },
+  async ({ events, store }) => {
+    await assert.rejects(global.req("PATCH", ORG + "/p/_apis/wit/workitems/5?api-version=7.1", []),
+      (e) => /HTTP 403/.test(e.message) && /Work Items · Read & write/.test(e.message));
+    assert.deepStrictEqual(events, []);
+    await new Promise(r => setTimeout(r, 0));
+    assert.strictEqual(store.get("workItemsWrite"), "unknown");
+  }));
+
+test("req: 403 on an optional read is a denial without a token re-check", () => withReq(
+  { "/teams": 403 },
+  async ({ events, calls, store }) => {
+    await assert.rejects(global.req("GET", ORG + "/_apis/projects/p/teams?api-version=7.1"), (e) => e.capability === "projectTeam");
+    assert.deepStrictEqual(events, []);
+    assert.ok(!calls.some(c => c.includes("connectionData")));
+    await new Promise(r => setTimeout(r, 0));
+    assert.strictEqual(store.get("projectTeam"), "denied");
+  }));
+
+test("req: success records ok; an explicit setup header records nothing", () => withReq(
+  {},
+  async ({ store }) => {
+    await global.req("GET", ORG + "/_apis/projects/p/teams?api-version=7.1", undefined, undefined, { auth: "Basic eA==" });
+    await new Promise(r => setTimeout(r, 0));
+    assert.strictEqual(store.get("projectTeam"), "unknown");
+    await global.req("GET", ORG + "/_apis/projects/p/teams?api-version=7.1");
+    await new Promise(r => setTimeout(r, 0));
+    assert.strictEqual(store.get("projectTeam"), "ok");
+  }));
 
 (async () => {
   for (const { name, fn } of queued) {
