@@ -5,15 +5,9 @@
 // app.js/init.js/side-panel.js/setup at runtime (wireSetup, initialBoot, openItem,
 // wireRoadmapButton, api, App.setup, projectName, currentUser).
 /* ---------- boot ---------- */
-// The GA keys live only in the service worker (src/core/analytics.js), so ask it.
+// Usage telemetry is not shipped (tools/unshipped-scripts.js), so the consent prompt and toggle stay hidden.
 async function isTelemetryConfigured() {
-  try {
-    if (typeof chrome === 'undefined' || !chrome.runtime || !chrome.runtime.sendMessage) return false;
-    const res = await chrome.runtime.sendMessage({ action: 'gaConfigured' });
-    return !!(res && res.configured);
-  } catch (_) {
-    return false;
-  }
+  return false;
 }
 
 async function showPrivacySettingsModal() {
