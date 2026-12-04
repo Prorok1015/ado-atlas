@@ -1,6 +1,6 @@
 # Privacy Policy — ADO Atlas
 
-**Effective date:** 2026-12-02
+**Effective date:** 2026-12-04
 
 ADO Atlas ("the extension") is an independent browser extension that displays and
 manages your Azure DevOps work items. This policy explains exactly what data the
@@ -35,13 +35,13 @@ configured and approved), over HTTPS. These are the only destinations it can rea
 - `https://dev.azure.com` — to read and update your work items.
 - `https://<org>.visualstudio.com` — only to display images embedded in work
   items that use the legacy Azure DevOps address of your organization.
-- `https://app.vssps.visualstudio.com` — only when you click **Load** in setup,
-  to list the organizations and projects your account can access (a convenience;
-  you can type them manually instead).
+- `https://app.vssps.visualstudio.com` — only after Microsoft sign-in, to list
+  the organizations your account can access (a convenience; you can paste a
+  project link instead).
 - `https://login.microsoftonline.com` — **only if you use Microsoft sign-in**, to
   complete the OAuth sign-in and to refresh the access token. Not contacted at
   all when you authenticate with a PAT.
-- `https://generativelanguage.googleapis.com` or `https://api.openai.com` — **only if you configure your own cloud AI API keys**, grant the browser permission for that host when asked, and trigger AI Summarization or AI Text Editing.
+- `https://generativelanguage.googleapis.com` or `https://api.openai.com` — **only if you configure your own cloud AI API keys**, grant the browser permission for that host when asked, and use AI search, the AI editor or AI summaries.
 
 ### No usage telemetry
 
@@ -50,7 +50,7 @@ not contact any analytics service.
 
 ### Cloud AI Data Transmission
 
-If you configure your own cloud AI API keys (e.g., OpenAI or Gemini) and use the AI Summarizer or AI Text Editor, work-item contents (such as titles, descriptions, and comments) are transmitted to the configured cloud provider. You will be prompted with a warning dialog before the first transmission. If you use on-device models (e.g., Gemini Nano via the Chrome Prompt API), all data processing happens locally on your device and no data is transmitted to any cloud provider.
+If you configure your own cloud AI API keys (e.g., OpenAI or Gemini) and use the AI Summarizer or AI Text Editor, work-item contents (such as titles, descriptions, and comments) are transmitted to the configured cloud provider. AI search sends your search text together with project metadata needed to build the filter: field names, work item types and states, sprint and area paths, tag names, and the names of your team members. You will be prompted with a warning dialog before the first transmission. If you use on-device models (e.g., Gemini Nano via the Chrome Prompt API), all data processing happens locally on your device and no data is transmitted to any cloud provider.
 
 ### Files you attach to a work item
 
