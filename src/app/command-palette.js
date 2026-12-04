@@ -15,6 +15,7 @@
     { kind: 'cmd', title: window.i18n.t('palette.cmd.undo', 'Undo last change (Ctrl/Cmd+Z)'), run: () => runUndo() },
     { kind: 'cmd', title: window.i18n.t('palette.cmd.redo', 'Redo (Ctrl/Cmd+Shift+Z)'), run: () => runRedo() },
     { kind: 'cmd', title: window.i18n.t('palette.cmd.refresh', 'Refresh list'), run: () => refresh() },
+    { kind: 'cmd', title: window.i18n.t('palette.cmd.aiSearch', 'AI search…'), run: () => window.AISearchDialog && window.AISearchDialog.open() },
     { kind: 'cmd', title: window.i18n.t('palette.cmd.viewTree', 'View: Tree'), run: () => App.settings.switchMode('tree') },
     { kind: 'cmd', title: window.i18n.t('palette.cmd.viewGraph', 'View: Graph'), run: () => App.settings.switchMode('graph') },
     { kind: 'cmd', title: window.i18n.t('palette.cmd.viewBoard', 'View: Board'), run: () => App.settings.switchMode('board') },

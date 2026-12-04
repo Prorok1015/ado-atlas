@@ -664,6 +664,11 @@ function wireEditorAndKeys(){
   // command palette (Ctrl/Cmd+K)
   document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.code==='KeyK'&&!e.altKey){e.preventDefault();
     $('palette').classList.contains('show')?App.palette.closePalette():App.palette.openPalette();}});
+  // AI search (Ctrl/Cmd+Shift+F): unused elsewhere in the app; Chrome doesn't bind it on pages.
+  document.addEventListener('keydown',e=>{
+    if(!(e.ctrlKey||e.metaKey)||!e.shiftKey||e.altKey||e.code!=='KeyF'||!window.AISearchDialog)return;
+    if($('setup-overlay').classList.contains('show'))return;
+    e.preventDefault();window.AISearchDialog.toggle();});
   // undo / redo — keyed on e.code (physical key), so it works on non-Latin
   // keyboard layouts; native text-undo wins inside fields.
   document.addEventListener('keydown',e=>{

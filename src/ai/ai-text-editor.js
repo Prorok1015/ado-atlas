@@ -14,7 +14,6 @@
 
   const VIEW_MARGIN = 8;
   const MENU_GAP = 6;
-  const TIMEOUT_MS = 90000;
   const CHROME_ID = 'chrome-prompt-api';
 
   // Place the menu below the anchor, flip above when it doesn't fit, and clamp into the viewport.
@@ -695,18 +694,21 @@
       c.timer = setInterval(() => tickClock(c), 100);
       tickClock(c);
       const req = buildRequest(c);
-      const timer = setTimeout(() => { myRun.timedOut = true; myRun.abort(); }, TIMEOUT_MS);
-      const opts = { signal: myRun.signal, temperature: c.attempt > 0 ? 0.7 : 0.2 };
+      // One action = one model call = one timer; it is the run's first call, so on-device gets the
+      // longer first-call limit.
+      const call = global.AIShared.withCallTimeout(myRun.signal, global.AIShared.callTimeoutFor(ai, true));
+      const opts = { signal: call.signal, temperature: c.attempt > 0 ? 0.7 : 0.2 };
       if (req.schema) opts.responseConstraint = req.schema;
       let raw;
       try {
         if (c.kind === 'edit' && typeof ai.promptStream === 'function') {
-          raw = await ai.promptStream(req.system, req.user, { ...opts, onChunk: t => { if (card === c && c.run === myRun) renderStreaming(c, t); } });
+          raw = await global.AIShared.raceSignal(ai.promptStream(req.system, req.user, { ...opts, onChunk: t => { if (card === c && c.run === myRun) renderStreaming(c, t); } }), call.signal);
         } else {
-          raw = await ai.prompt(req.system, req.user, opts);
+          raw = await global.AIShared.raceSignal(ai.prompt(req.system, req.user, opts), call.signal);
         }
       } finally {
-        clearTimeout(timer);
+        call.dispose();
+        if (call.timedOut) myRun.timedOut = true;
       }
       if (card !== c || c.run !== myRun) return;
       finishClock(c);

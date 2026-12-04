@@ -1,1381 +1,399 @@
-(function(global) {
+// AI search UI (AISearchDialog): the request dialog (idle → running → result | error), the
+// floating card that tracks a minimized search, and the "applied" strip above the results that
+// shows the conditions an AI search put into the filters. The search itself is
+// aiSearchService.search (src/ai/ai-search-service.js); its stage events feed the step list.
+// Model settings live in AISettingsDialog (ai-settings-dialog.js), opened from the provider pill.
+// Reads at call time: aiSearchService, aiProviderRegistry, AIShared, AISearchLib, AISettingsDialog,
+// FilterBuilderModal, filterManager, api, App.backend/App.prefs, LayerManager, i18n, htmlEsc and
+// the bare `currentUser` (app.js). Loads after ai-settings-dialog.js; wired from init.js
+// (toolbar button, Ctrl/Cmd+Shift+F) and command-palette.js.
+(function (global) {
   'use strict';
 
-  // Localized string helper (guarded: degrades to the English fallback if i18n not ready).
-  const L = (k, fallback, p) => (typeof window !== 'undefined' && window.i18n) ? window.i18n.t(k, p) : fallback;
+  const fmt = (s, p) => String(s).replace(/\{(\w+)\}/g, (m, k) => (p && p[k] != null ? p[k] : m));
+  const L = (k, fallback, p) => (global.i18n ? global.i18n.t(k, fallback, p) : fmt(fallback, p));
+  const esc = s => htmlEsc(String(s == null ? '' : s));
+  const S = () => global.AIShared;
+  const Lib = () => global.AISearchLib;
+  const LEVELS = ['auto', 'fast', 'balanced', 'thorough'];
+  const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || '');
+  const MOD = isMac ? '⌘' : 'Ctrl';
 
-  let modalEl = null;
-  let textInput = null;
-  let submitBtn = null;
-  let applyDirectBtn = null;
-  let applyDirectly = false;
-  let cancelBtn = null;
-  let closeBtn = null;
-  let progressContainer = null;
-  let progressFill = null;
-  let progressStatus = null;
-  let errorEl = null;
-  let activeProvider = null;
-  let downloadProgressActive = false;
-  let selectedLevel = 'auto';
+  // ---- state -----------------------------------------------------------------------------------
+  let overlay = null;
+  const el = {};
+  let isOpen = false;
+  let view = 'idle';
+  let provider = null;
+  let providerAvail = 'unsupported';
+  let level = 'auto';
+  let run = null;          // AIShared run of the search in flight
+  let job = null;          // the search in flight / last finished: { query, refine, steps, state, details, ... }
+  let result = null;       // shown in the result view: { query, ir, warnings, dismissed, level, count }
+  let pending = null;      // a result that finished while the dialog was minimized
+  let lastRequest = null;  // { query, refine } for "Try again"
+  let hints = null;        // project data for chips and descriptions, loaded per open
+  let tickTimer = null;
+  let countToken = 0;
 
-  // AI Provider settings elements
-  let settingsToggleBtn = null;
+  // ---- project data ------------------------------------------------------------------------------
 
-  // Background states
-  let isDialogVisible = false;
-  let isSearchingActive = false;
-  let currentResult = null;
-  let activeRun = null;          // AIShared run of the search in flight: { signal, abort(), timedOut, stopped }
-  let lastSubmit = null;         // { query, applyDirectly } for "Try again"
-  let stopBtn = null;
+  function filterFields() {
+    try { return (global.api && global.api.getFilterFields) ? global.api.getFilterFields() : []; } catch (e) { return []; }
+  }
 
-  // Background floating card elements
-  let backgroundStatusEl = null;
-  let backgroundProgressFill = null;
-  let backgroundPercentText = null;
-  let backgroundStatusText = null;
-  let backgroundCloseBtn = null;
-  let backgroundActionBtn = null;
+  function categoryOf(state) {
+    const app = global.App;
+    return app && app.backend && app.backend.getStateCategory ? app.backend.getStateCategory(state) : null;
+  }
+
+  function today() {
+    if (global.aiSearchService) return global.aiSearchService.today();
+    return Lib().localToday(new Date());
+  }
+
+  function lastSegment(path) {
+    const parts = String(path || '').split('\\');
+    return parts[parts.length - 1];
+  }
+
+  // Fields, current sprint and tags for the "Try" chips and the plain-words descriptions.
+  async function loadHints() {
+    const fields = filterFields();
+    const byId = {};
+    for (const f of fields) byId[f.id] = f;
+    const h = { byId, iterations: [], current: -1, tags: [], today: today() };
+    const api = global.api;
+    try {
+      if (api && api.iterations) {
+        h.iterations = await api.iterations();
+        const ann = Lib().annotateIterations(h.iterations, h.today);
+        h.current = ann.findIndex(s => / \(current\)$/.test(s));
+      }
+    } catch (e) { console.warn('AI search: sprints unavailable for hints', e); }
+    try {
+      if (api && api.tags) h.tags = await api.tags();
+    } catch (e) { console.warn('AI search: tags unavailable for hints', e); }
+    return h;
+  }
+
+  function sprintName(offset) {
+    if (!hints || hints.current < 0) return '';
+    const it = hints.iterations[hints.current + (offset || 0)];
+    return it ? lastSegment(it.path) : '';
+  }
+
+  function me() {
+    try { return (typeof currentUser !== 'undefined' && currentUser) || ''; } catch (e) { return ''; }
+  }
+
+  // ---- describing conditions in plain words ------------------------------------------------------
+
+  const MACRO_WORDS = () => ({
+    '@open': L('ai.search.val.open', 'open'),
+    '@done': L('ai.search.val.done', 'done'),
+    '@inprogress': L('ai.search.val.inprogress', 'in progress'),
+    '@proposed': L('ai.search.val.proposed', 'not started'),
+    '@removed': L('ai.search.val.removed', 'removed'),
+  });
+
+  function fmtDate(iso) {
+    const lang = (global.i18n && global.i18n.getLang && global.i18n.getLang()) || undefined;
+    try {
+      return new Intl.DateTimeFormat(lang === 'pseudo' ? undefined : lang, { month: 'short', day: 'numeric', timeZone: 'UTC' }).format(new Date(iso + 'T00:00:00Z'));
+    } catch (e) { return iso; }
+  }
+
+  function rangeText(r) {
+    if (r.from && r.to) return r.from === r.to ? fmtDate(r.from) : `${fmtDate(r.from)} – ${fmtDate(r.to)}`;
+    if (r.from) return L('ai.search.val.since', 'since {date}', { date: fmtDate(r.from) });
+    if (r.to) return L('ai.search.val.until', 'until {date}', { date: fmtDate(r.to) });
+    return '';
+  }
+
+  function valueWord(field, v) {
+    if (v === '' || v == null) return L('ai.search.val.empty', '(empty)');
+    if (v === '@me') return L('ai.search.val.me', 'me');
+    if (field && field.id === 'iteration') {
+      const m = String(v).match(/^@currentiteration\s*(?:([-+])\s*(\d+))?$/i);
+      if (m) return !m[1] ? L('ai.search.val.current', 'current') : m[1] === '-' ? L('ai.search.val.prevSprint', 'previous') : L('ai.search.val.nextSprint', 'next');
+      return lastSegment(v);
+    }
+    if (field && field.id === 'area') return lastSegment(v);
+    if (field && Lib().isDateField(field)) {
+      const r = Lib().resolveDateRange(String(v), hints ? hints.today : today());
+      if (r) return rangeText(r);
+    }
+    return String(v);
+  }
+
+  // → { field, value, extra } for one FilterIR condition.
+  function describe(cond) {
+    const field = hints && hints.byId[cond.field];
+    const label = field ? field.displayName : cond.field;
+    const op = String(cond.op || '=').toUpperCase();
+    const vals = Array.isArray(cond.value) ? cond.value : [cond.value];
+    const negative = op === '<>' || op === 'NOT IN' || op === 'NOT CONTAINS' || op === 'NOT UNDER';
+    let value, extra = '';
+
+    const macro = cond.field === 'state' && field ? Lib().macroForStates(vals, field.allowedValues, categoryOf) : null;
+    if (macro) {
+      value = MACRO_WORDS()[macro];
+      extra = vals.join(', ');
+    } else if (cond.field === 'iteration' && vals.length === 1 && /^@currentiteration/i.test(String(vals[0]))) {
+      value = valueWord(field, vals[0]);
+      const m = String(vals[0]).match(/([-+])\s*(\d+)/);
+      extra = sprintName(m ? (m[1] === '-' ? -1 : 1) * parseInt(m[2], 10) : 0);
+    } else {
+      value = vals.map(v => valueWord(field, v)).join(', ');
+    }
+
+    if (op === 'CONTAINS') value = L('ai.search.val.contains', 'contains {value}', { value });
+    else if (op === 'NOT CONTAINS') value = L('ai.search.val.notContains', 'doesn’t contain {value}', { value });
+    else if (op === 'UNDER') value = L('ai.search.val.under', 'under {value}', { value });
+    else if (negative) value = L('ai.search.val.not', 'not {value}', { value });
+    else if (['>', '<', '>=', '<='].includes(op)) value = `${op} ${value}`;
+    return { field: label, value, extra };
+  }
+
+  // FilterIR → [[cond]] cards (OR of ANDs).
+  function cardsOf(ir) {
+    const root = ir && ir.where;
+    if (!root || !Array.isArray(root.rules)) return [];
+    if (root.rules.every(r => r && r.kind === 'condition')) return root.rules.length ? [root.rules] : [];
+    return root.rules.filter(c => c && Array.isArray(c.rules) && c.rules.length).map(c => c.rules.filter(r => r && r.kind === 'condition'));
+  }
+
+  function hasConditions(ir) {
+    return cardsOf(ir).some(c => c.length);
+  }
+
+  function withoutCondition(ir, ci, ri) {
+    const next = JSON.parse(JSON.stringify(ir));
+    const cards = next.where.rules.filter(c => c && Array.isArray(c.rules) && c.rules.length);
+    if (cards[ci]) cards[ci].rules.splice(ri, 1);
+    next.where.rules = next.where.rules.filter(c => !(c && Array.isArray(c.rules)) || c.rules.length);
+    return next;
+  }
+
+  function condsHtml(ir, removable, compact) {
+    const cards = cardsOf(ir);
+    const parts = [];
+    cards.forEach((card, ci) => {
+      if (ci > 0) parts.push(`<span class="ais-and ais-or">${esc(L('ai.search.or', 'or'))}</span>`);
+      card.forEach((cond, ri) => {
+        const d = describe(cond);
+        if (ri > 0 && !compact) parts.push(`<span class="ais-and">${esc(L('ai.search.and', 'and'))}</span>`);
+        const rm = removable
+          ? `<button type="button" class="ais-rm" data-rm="${ci}:${ri}" aria-label="${esc(L('ai.search.removeCond', 'Remove condition: {field} {value}', { field: d.field, value: d.value }))}"><ui-icon name="x"></ui-icon></button>`
+          : '';
+        const extra = d.extra && !compact ? `<span class="f">(${esc(d.extra)})</span>` : '';
+        const value = compact && d.extra && cond.field === 'iteration' ? d.extra : d.value;
+        parts.push(`<span class="ais-cond"><span class="f">${esc(d.field)}</span>${compact ? esc(value) : `<b>${esc(value)}</b>`}${extra}${rm}</span>`);
+      });
+    });
+    return parts.join('');
+  }
+
+  // ---- live count ----------------------------------------------------------------------------------
+
+  // WIQL id query only (api.count); providers without it fall back to the list search.
+  async function countIR(ir) {
+    const api = global.api;
+    if (!api || !hasConditions(ir)) return null;
+    if (typeof api.count === 'function') return api.count({ filters: ir });
+    const items = await api.search({ filters: ir });
+    return { n: items.length, capped: !!items.truncated };
+  }
+
+  function itemsText(c) {
+    if (!c) return '';
+    const n = c.capped ? `${c.n}+` : String(c.n);
+    return c.n === 1 && !c.capped ? L('ai.search.oneItem', '1 item') : L('ai.search.items', '{n} items', { n });
+  }
+
+  // ---- DOM -------------------------------------------------------------------------------------------
+
+  function kbd(text) {
+    return `<span class="ais-kbd">${esc(text)}</span>`;
+  }
 
   function initDOM() {
-    if (modalEl) return;
-    selectedLevel = localStorage.getItem('aiSearchReasoningLevel') || 'auto';
+    if (overlay) return;
+    level = localStorage.getItem('aiSearchReasoningLevel') || 'auto';
+    if (!LEVELS.includes(level)) level = 'auto';
 
-    modalEl = document.createElement('div');
-    modalEl.id = 'ai-search-modal';
-    modalEl.className = 'ai-modal-overlay';
-    modalEl.style.display = 'none';
+    overlay = document.createElement('div');
+    overlay.id = 'ai-search-modal';
+    overlay.className = 'ais-overlay';
+    overlay.hidden = true;
+    overlay.innerHTML = `
+      <div class="ais-box" id="ais-box" role="dialog" aria-modal="true" aria-labelledby="ais-title">
+        <div class="ais-head">
+          <ui-icon name="sparkles" class="ais-spark"></ui-icon>
+          <h2 id="ais-title" data-i18n="ai.title">AI search</h2>
+          <span class="ai-beta-badge-text" data-i18n="ai.beta">BETA</span>
+          ${kbd(`${MOD} Shift F`)}
+          <button type="button" class="ais-x" data-act="close" data-i18n-aria-label="common.close" aria-label="Close"><ui-icon name="x"></ui-icon></button>
+        </div>
 
-    modalEl.innerHTML = `
-      <div class="ai-modal-wrapper" style="position: relative; display: flex; flex-direction: row; align-items: flex-start;">
-        <!-- Left Tabs Container -->
-        <div id="ai-modal-tabs-container" class="ai-modal-tabs-container"></div>
-
-        <div class="ai-modal-card">
-          <div class="ai-modal-header" style="display: flex; justify-content: space-between; align-items: center;">
-            <h3 class="ai-modal-title">
-              <span class="ai-sparkles-icon" style="color:#a855f7; display:flex; align-items:center;"><ui-icon name="sparkles"></ui-icon></span> <span data-i18n="ai.title">AI Search</span>
-              <span class="ai-beta-badge-text" data-i18n="ai.beta">BETA</span>
-              <span class="logic-hint" id="ai-search-help-trigger" style="cursor: pointer; display: flex; align-items: center;" data-i18n-tooltip="ai.helpTooltip.nano" data-tooltip-html="<b>Privacy-First On-Device AI</b><br/><br/>This feature runs <b>entirely locally</b> on your machine using Google Chrome's built-in Gemini Nano model.<br/><br/><b>100% Private & Secure:</b> Your queries, dynamic fields, and work item data never leave your browser and are never sent to external servers.">
-                <ui-icon name="help"></ui-icon>
-              </span>
-            </h3>
-            <div style="display: flex; align-items: center; gap: 8px;">
-              <button id="ai-search-toggle-help-btn" style="background: transparent; border: 1px solid var(--line, #333); border-radius: 4px; color: var(--muted, #aaa); padding: 4px 8px; font-size: 0.72rem; font-weight: 600; cursor: pointer; display: flex; align-items: center; gap: 4px;">
-                <span style="display:flex; align-items:center;"><ui-icon name="book"></ui-icon></span> <span id="ai-search-toggle-help-text">Hide Help</span>
-              </button>
-              <button class="ai-modal-close" id="ai-search-close-btn">&times;</button>
-            </div>
+        <div class="ais-view" id="ais-idle">
+          <p class="ais-sub" data-i18n="ai.search.subtitle">Describe what you’re looking for. AI turns it into filters you can check before applying.</p>
+          <label for="ais-input" class="ais-first" data-i18n="ai.search.request">Request</label>
+          <textarea id="ais-input" rows="3" maxlength="800" data-i18n-placeholder="ai.search.placeholder" placeholder="e.g. my open issues in the current sprint"></textarea>
+          <div id="ais-try-wrap" hidden>
+            <span class="ais-lbl" data-i18n="ai.search.try">Try</span>
+            <div class="ais-chips" id="ais-try"></div>
           </div>
-          <div class="ai-modal-body" style="display:flex; flex-direction:row; gap:20px; padding:20px; align-items:stretch;">
-            <div class="ai-main-content" style="flex:1; display:flex; flex-direction:column; gap:16px;">
-              <div class="ai-modal-desc" data-i18n="ai.desc">
-                Describe what you're looking for in plain language, and AI will configure the search filters for you.
-              </div>
-              <div class="ai-textarea-wrapper">
-                <textarea id="ai-search-text-input" data-i18n-placeholder="ai.inputPlaceholder" placeholder="e.g., active bugs assigned to me created in the last week..." rows="4" maxlength="800"></textarea>
-                <div class="ai-char-counter"><span id="ai-char-count">0</span>/800</div>
-              </div>
-
-              <div class="ai-reasoning-container">
-                <span class="ai-reasoning-label" data-i18n="ai.reasoningDepth">Reasoning Depth:</span>
-                <div class="ai-reasoning-options">
-                  <button class="ai-reasoning-btn ${selectedLevel === 'auto' ? 'active' : ''}" data-level="auto" data-i18n="ai.reasoning.auto" data-i18n-title="ai.reasoning.autoTitle" title="Automatically chooses the best depth based on query complexity">Auto</button>
-                  <button class="ai-reasoning-btn ${selectedLevel === 'fast' ? 'active' : ''}" data-level="fast" data-i18n="ai.reasoning.fast" data-i18n-title="ai.reasoning.fastTitle" title="Fast 1-pass response, best for simple queries">Fast</button>
-                  <button class="ai-reasoning-btn ${selectedLevel === 'balanced' ? 'active' : ''}" data-level="balanced" data-i18n="ai.reasoning.balanced" data-i18n-title="ai.reasoning.balancedTitle" title="2-pass schema-filtered. Recommended balance of speed and quality">Balanced</button>
-                  <button class="ai-reasoning-btn ${selectedLevel === 'thorough' ? 'active' : ''}" data-level="thorough" data-i18n="ai.reasoning.thorough" data-i18n-title="ai.reasoning.thoroughTitle" title="3-pass reasoning with self-correction. Best for complex logic">Thorough</button>
-                </div>
-              </div>
-              <div class="ai-modal-desc" id="ai-reasoning-note" style="margin-top:-8px; font-size:0.74rem;"></div>
-
-              <div class="ai-progress-container" id="ai-search-progress" style="display: none;">
-                <div class="ai-progress-header">
-                  <span class="ai-progress-status" id="ai-search-status-text" data-i18n="ai.processing">Processing...</span>
-                  <span class="ai-progress-percent" id="ai-search-percent-text">0%</span>
-                </div>
-                <div class="ai-progress-bar-bg">
-                  <div class="ai-progress-bar-fill" id="ai-search-progress-fill" style="width: 0%;"></div>
-                </div>
-              </div>
-              
-              <div class="ai-error-message" id="ai-search-error-msg" style="display: none;"></div>
+          <span class="ais-lbl" id="ais-mode-lbl" data-i18n="ai.search.mode">Search mode</span>
+          <div class="ais-row">
+            <div class="seg ais-seg" role="radiogroup" aria-labelledby="ais-mode-lbl">
+              ${LEVELS.map(l => `<button type="button" role="radio" data-level="${l}" data-i18n="ai.reasoning.${l}">${l}</button>`).join('')}
             </div>
-
-            <!-- Right Tutorial Sidebar -->
-            <div class="ai-tutorial-sidebar" style="width: 240px; padding-left: 20px; border-left: 1px solid var(--line, #333); display: flex; flex-direction: column; gap: 12px; flex-shrink: 0; box-sizing: border-box;">
-              <h4 style="margin: 0; font-size: 0.8rem; font-weight: 700; color: var(--accent, #a855f7); text-transform: uppercase; letter-spacing: 0.5px; display: flex; align-items: center; gap: 6px;">
-                <span style="display:inline-flex; align-items:center; color:#a855f7;"><ui-icon name="sparkles"></ui-icon></span> <span data-i18n="ai.howToSearch">How to search</span>
-              </h4>
-              <div style="font-size: 0.76rem; line-height: 1.45; color: var(--muted, #aaa); display: flex; flex-direction: column; gap: 10px;">
-                <div data-i18n="ai.help.intro">
-                  Describe your request in natural language. AI will resolve dates, paths, fields, and assignees.
-                </div>
-                <div style="background: rgba(255,255,255,0.02); border: 1px solid var(--line, #333); padding: 8px 10px; border-radius: 6px; display: flex; flex-direction: column; gap: 6px;">
-                  <strong style="color: var(--txt);" data-i18n="ai.help.examplesTitle">Examples (Click to try):</strong>
-                  <div style="display: flex; flex-direction: column; gap: 6px;">
-                    <div>• <span class="example-link" data-i18n="ai.help.example1">active bugs assigned to me created in the last 2 weeks</span></div>
-                    <div>• <span class="example-link" data-i18n="ai.help.example2">resolved user stories in Sprint 15 or 16</span></div>
-                    <div>• <span class="example-link" data-i18n="ai.help.example3">tasks for Alex and me with high priority</span></div>
-                  </div>
-                </div>
-                <div data-i18n-html="ai.help.multilingual">
-                  <strong>Multilingual:</strong> Write in English, Russian, French, etc. Roster names are mapped automatically.
-                </div>
-              </div>
-            </div>
+            <span class="ais-hint" id="ais-mode-hint"></span>
           </div>
-          <div class="ai-modal-footer" style="display: flex; gap: 8px; justify-content: flex-end; padding: 16px 20px; border-top: 1px solid var(--line, #333);">
-            <button class="btn btn-secondary" id="ai-search-stop-btn" data-i18n="ai.search.stop" style="display:none;">Stop</button>
-            <button class="btn btn-secondary" id="ai-search-cancel-btn" data-i18n="common.cancel">Cancel</button>
-            <button class="btn btn-primary" id="ai-search-submit-btn" data-i18n="ai.search" disabled>Search</button>
-            <button class="btn btn-primary" id="ai-search-apply-direct-btn" style="background: linear-gradient(135deg, #7209b7, #3f37c9); border-color: #560bad;" data-i18n="ai.applyDirectly" disabled>Apply directly</button>
+          <div class="ais-note" id="ais-note" hidden></div>
+          <div class="ais-row ais-opts">
+            <button type="button" class="ais-pill" id="ais-pill" data-act="settings"></button>
+            <label class="ais-check"><input type="checkbox" id="ais-review"> <span data-i18n="ai.search.review">Review before applying</span></label>
+          </div>
+          <div class="ais-foot">
+            <span class="ais-grow"></span>
+            <button type="button" class="btn" data-act="close" data-i18n="common.cancel">Cancel</button>
+            <button type="button" class="btn save" id="ais-submit" data-act="submit"><span data-i18n="ai.search">Search</span> ${kbd(`${MOD} Enter`)}</button>
           </div>
         </div>
-      </div>
-    `;
 
-    document.body.appendChild(modalEl);
+        <div class="ais-view" id="ais-running" hidden></div>
+        <div class="ais-view" id="ais-result" hidden></div>
+        <div class="ais-view" id="ais-error" hidden></div>
+        <div class="ais-sr" id="ais-live" aria-live="assertive"></div>
+      </div>`;
+    document.body.appendChild(overlay);
 
-    // Initialize floating background status card
-    backgroundStatusEl = document.createElement('div');
-    backgroundStatusEl.id = 'ai-background-status';
-    backgroundStatusEl.className = 'ai-background-card';
-    backgroundStatusEl.style.display = 'none';
-    backgroundStatusEl.innerHTML = `
-      <div class="ai-bg-header">
-        <span class="ai-bg-title" style="display:flex; align-items:center; gap:6px;"><span style="color:#a855f7; display:flex; align-items:center;"><ui-icon name="sparkles"></ui-icon></span> <span data-i18n="ai.bg.title">AI Search Task</span></span>
-        <button class="ai-bg-close-btn" id="ai-bg-close-btn">&times;</button>
-      </div>
-      <div class="ai-bg-body">
-        <div class="ai-bg-status-row">
-          <span class="ai-bg-status-text" id="ai-bg-status-text" data-i18n="ai.processing">Processing...</span>
-          <span class="ai-bg-percent" id="ai-bg-percent">0%</span>
-        </div>
-        <div class="ai-bg-progress-bar-bg">
-          <div class="ai-bg-progress-bar-fill" id="ai-bg-progress-fill" style="width: 0%;"></div>
-        </div>
-      </div>
-      <div class="ai-bg-footer" style="display: none; justify-content: flex-end; gap: 6px; margin-top: 8px;">
-        <button class="btn btn-secondary btn-sm" id="ai-bg-stop-btn" style="padding:2px 8px; font-size:0.75rem; display:none;" data-i18n="ai.search.stop">Stop</button>
-        <button class="btn btn-secondary btn-sm" id="ai-bg-dismiss-btn" style="padding:2px 8px; font-size:0.75rem;" data-i18n="ai.bg.dismiss">Dismiss</button>
-        <button class="btn btn-primary btn-sm" id="ai-bg-action-btn" style="padding:2px 8px; font-size:0.75rem; background:#7209b7; border-color:#7209b7;" data-i18n="ai.bg.viewFilters">View Filters</button>
-      </div>
-    `;
-    document.body.appendChild(backgroundStatusEl);
+    for (const [k, id] of Object.entries({
+      box: 'ais-box', idle: 'ais-idle', running: 'ais-running', result: 'ais-result', error: 'ais-error',
+      input: 'ais-input', tryWrap: 'ais-try-wrap', tryChips: 'ais-try', hint: 'ais-mode-hint', note: 'ais-note',
+      pill: 'ais-pill', review: 'ais-review', submit: 'ais-submit', live: 'ais-live',
+    })) el[k] = document.getElementById(id);
+    el.seg = overlay.querySelector('.ais-seg');
 
-    textInput = document.getElementById('ai-search-text-input');
-    submitBtn = document.getElementById('ai-search-submit-btn');
-    applyDirectBtn = document.getElementById('ai-search-apply-direct-btn');
-    cancelBtn = document.getElementById('ai-search-cancel-btn');
-    stopBtn = document.getElementById('ai-search-stop-btn');
-    closeBtn = document.getElementById('ai-search-close-btn');
-    progressContainer = document.getElementById('ai-search-progress');
-    progressFill = document.getElementById('ai-search-progress-fill');
-    progressStatus = document.getElementById('ai-search-status-text');
-    errorEl = document.getElementById('ai-search-error-msg');
-
-    // Bind settings panel variables
-    settingsToggleBtn = document.getElementById('ai-settings-toggle-btn');
-
-    backgroundProgressFill = document.getElementById('ai-bg-progress-fill');
-    backgroundPercentText = document.getElementById('ai-bg-percent');
-    backgroundStatusText = document.getElementById('ai-bg-status-text');
-    backgroundCloseBtn = document.getElementById('ai-bg-close-btn');
-    backgroundActionBtn = document.getElementById('ai-bg-action-btn');
-    const backgroundDismissBtn = document.getElementById('ai-bg-dismiss-btn');
-
-    // Bind event handlers
-    textInput.addEventListener('input', handleTextInput);
-    textInput.addEventListener('keydown', handleKeyDown);
-    
-    submitBtn.addEventListener('click', () => {
-      applyDirectly = false;
-      handleSubmit();
+    el.review.checked = reviewPref();
+    el.review.addEventListener('change', () => {
+      if (global.App && global.App.prefs) global.App.prefs.set('aiSearchReview', el.review.checked ? '1' : '0');
     });
-    applyDirectBtn.addEventListener('click', () => {
-      applyDirectly = true;
-      handleSubmit();
+    el.input.addEventListener('input', updateSubmit);
+    el.input.addEventListener('keydown', e => {
+      if (e.key === 'Enter' && (e.ctrlKey || e.metaKey || !e.shiftKey)) {
+        e.preventDefault();
+        if (!el.submit.disabled) submit();
+      }
+    });
+    el.tryChips.addEventListener('click', e => {
+      const chip = e.target.closest('[data-q]');
+      if (!chip) return;
+      el.input.value = chip.dataset.q;
+      updateSubmit();
+      el.input.focus();
+    });
+    el.seg.addEventListener('click', e => {
+      const b = e.target.closest('[data-level]');
+      if (b) setLevel(b.dataset.level);
+    });
+    el.seg.addEventListener('keydown', e => {
+      const d = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0;
+      if (!d) return;
+      e.preventDefault();
+      setLevel(LEVELS[(LEVELS.indexOf(level) + d + LEVELS.length) % LEVELS.length]);
+      el.seg.querySelector(`[data-level="${level}"]`).focus();
     });
 
-
-
-    // While a search runs, closing = minimizing: the search continues and the card tracks it.
-    cancelBtn.addEventListener('click', close);
-    closeBtn.addEventListener('click', close);
-    stopBtn.addEventListener('click', stopSearch);
-    modalEl.addEventListener('click', (e) => {
-      if (e.target === modalEl) close();
-    });
-    // The textarea is disabled during a search, so Escape (= Minimize) is caught at document level.
-    document.addEventListener('keydown', (e) => {
-      if (e.key !== 'Escape' || !isDialogVisible || e.defaultPrevented) return;
-      const a = document.activeElement;
-      if (a === textInput || !(a === document.body || modalEl.contains(a))) return;
+    overlay.addEventListener('click', onClick);
+    // Escape: minimizes a running search (it keeps going), closes otherwise. Only when this
+    // dialog is the top layer, so the cloud-consent prompt keeps its own Escape.
+    document.addEventListener('keydown', e => {
+      if (e.key !== 'Escape' || !isOpen || e.defaultPrevented) return;
+      const stack = global.LayerManager ? global.LayerManager.stack : [];
+      if (stack.length && stack[stack.length - 1].element !== overlay) return;
       e.preventDefault();
       close();
     });
 
-    // Settings Panel Trigger
-    if (settingsToggleBtn) {
-      settingsToggleBtn.addEventListener('click', () => {
-        if (global.AISettingsDialog) {
-          global.AISettingsDialog.open();
-        }
+    if (global.i18n) {
+      global.i18n.applyDOM(overlay);
+      global.i18n.onChange(() => {
+        global.i18n.applyDOM(overlay);
+        renderIdleDynamic();
+        if (view !== 'idle') render(view);
+        renderCard();
+        Strip.render();
       });
     }
-
-    // Bind reasoning selector buttons
-    const reasoningBtns = modalEl.querySelectorAll('.ai-reasoning-btn');
-    reasoningBtns.forEach(btn => {
-      btn.addEventListener('click', () => {
-        reasoningBtns.forEach(b => b.classList.remove('active'));
-        btn.classList.add('active');
-        selectedLevel = btn.getAttribute('data-level');
-        localStorage.setItem('aiSearchReasoningLevel', selectedLevel);
-        updateReasoningNote();
-      });
-    });
-    // Bind example links to fill input
-    const exampleLinks = modalEl.querySelectorAll('.example-link');
-    exampleLinks.forEach(link => {
-      link.addEventListener('click', () => {
-        textInput.value = link.textContent;
-        handleTextInput();
-        textInput.focus();
-      });
-    });
-    // Hover tooltip binding using global logic-tooltip element
-    const helpTrigger = document.getElementById('ai-search-help-trigger');
-    let globalTooltip = document.getElementById('fb-global-logic-tooltip');
-    if (!globalTooltip) {
-      globalTooltip = document.createElement('div');
-      globalTooltip.id = 'fb-global-logic-tooltip';
-      globalTooltip.className = 'logic-tooltip';
-      globalTooltip.style.display = 'none';
-      document.body.appendChild(globalTooltip);
-    }
-
-    if (helpTrigger) {
-      helpTrigger.onmouseenter = () => {
-        if (window.LayerManager) {
-          globalTooltip.innerHTML = helpTrigger.getAttribute('data-tooltip-html');
-          const rect = helpTrigger.getBoundingClientRect();
-          globalTooltip.style.position = 'absolute';
-          globalTooltip.style.top = (rect.bottom + window.scrollY + 6) + 'px';
-          globalTooltip.style.left = (rect.left + window.scrollX - 10) + 'px';
-          globalTooltip.style.display = 'block';
-          window.LayerManager.open(globalTooltip, helpTrigger, { isPopover: true, direction: 'bottom' });
-        }
-      };
-      helpTrigger.onmouseleave = () => {
-        if (window.LayerManager) {
-          globalTooltip.style.display = 'none';
-          window.LayerManager.close(globalTooltip);
-        }
-      };
-    }
-
-    // Setup help sidebar toggle preference
-    let hideHelp = localStorage.getItem('aiSearchHideHelp') === 'true';
-
-    function updateHelpLayout() {
-      const sidebar = modalEl.querySelector('.ai-tutorial-sidebar');
-      const card = modalEl.querySelector('.ai-modal-card');
-      const toggleText = document.getElementById('ai-search-toggle-help-text');
-      const toggleBtn = document.getElementById('ai-search-toggle-help-btn');
-      
-      if (hideHelp) {
-        if (sidebar) sidebar.style.display = 'none';
-        if (card) card.style.width = '480px';
-        if (toggleText) toggleText.textContent = L('ai.showHelp', 'Show Help');
-        if (toggleBtn) {
-          toggleBtn.style.borderColor = 'var(--line, #333)';
-          toggleBtn.style.color = 'var(--muted, #aaa)';
-        }
-      } else {
-        if (sidebar) sidebar.style.display = 'flex';
-        if (card) card.style.width = '720px';
-        if (toggleText) toggleText.textContent = L('ai.hideHelp', 'Hide Help');
-        if (toggleBtn) {
-          toggleBtn.style.borderColor = 'var(--accent, #a855f7)';
-          toggleBtn.style.color = 'var(--accent, #a855f7)';
-        }
-      }
-    }
-
-    // Apply layout on load
-    updateHelpLayout();
-
-    const toggleHelpBtn = document.getElementById('ai-search-toggle-help-btn');
-    if (toggleHelpBtn) {
-      toggleHelpBtn.addEventListener('click', () => {
-        hideHelp = !hideHelp;
-        localStorage.setItem('aiSearchHideHelp', hideHelp ? 'true' : 'false');
-        updateHelpLayout();
-      });
-    }
-
-    backgroundCloseBtn.onclick = () => {
-      backgroundStatusEl.style.display = 'none';
-    };
-    document.getElementById('ai-bg-stop-btn').onclick = stopSearch;
-    backgroundDismissBtn.onclick = () => {
-      backgroundStatusEl.style.display = 'none';
-      currentResult = null;
-    };
-    backgroundActionBtn.onclick = () => {
-      backgroundStatusEl.style.display = 'none';
-      if (currentResult) {
-        const result = currentResult;
-        currentResult = null;
-        showWarnings(result);
-        localStorage.removeItem('fbDraftFilter');
-        global.FilterBuilderModal.open(result.ir, (newIR) => {
-          if (window.filterManager) {
-            window.filterManager.setIR(newIR);
-          }
-        });
-      } else if (lastSubmit) {
-        retryLastSearch();
-      }
-    };
-
-    // Translate the freshly built static markup, and re-translate + re-render the
-    // dynamic chrome (help toggle, provider tabs/tooltips) when the language switches.
-    if (window.i18n) {
-      window.i18n.applyDOM(modalEl);
-      window.i18n.applyDOM(backgroundStatusEl);
-      window.i18n.onChange(() => {
-        if (!modalEl) return;
-        window.i18n.applyDOM(modalEl);
-        window.i18n.applyDOM(backgroundStatusEl);
-        if (typeof updateHelpLayout === 'function') updateHelpLayout();
-        if (modalEl.style.display !== 'none') {
-          updateAvailabilityUI();
-        }
-      });
+    if (global.AISettingsDialog && global.AISettingsDialog.onSaved) {
+      global.AISettingsDialog.onSaved(() => { if (isOpen) refreshProvider(); });
     }
   }
 
-  const DEFAULT_GEMINI_MODELS = [
-    'gemini-3.1-flash-lite',
-    'gemini-2.5-flash',
-    'gemini-2.0-flash',
-    'gemini-2.0-pro-exp',
-    'gemini-1.5-flash',
-    'gemini-1.5-pro'
-  ];
-
-  const DEFAULT_OPENAI_MODELS = [
-    'gpt-4o-mini',
-    'gpt-4o',
-    'o1-mini',
-    'o1',
-    'o3-mini'
-  ];
-
-  let allAvailableModels = [];
-  let hideModelDropdown = () => {};
-
-  function requestHostPermission(baseUrl) {
-    if (typeof chrome === 'undefined' || !chrome.permissions) return Promise.resolve(true);
-    return new Promise(resolve => {
-      chrome.permissions.request({ origins: [`${baseUrl}/*`] }, resolve);
-    });
+  function reviewPref() {
+    const v = global.App && global.App.prefs ? global.App.prefs.get('aiSearchReview') : null;
+    return v !== '0';
   }
 
-  async function testConnection(type, apiKey) {
-    const baseUrl = global.CustomCloudProvider.baseUrlFor(type);
-    let granted;
-    try {
-      granted = await requestHostPermission(baseUrl);
-    } catch (err) {
-      throw new Error(`Failed to request host permission: ${err.message}`);
-    }
-    if (!granted) {
-      throw new Error(`Failed to request host permission: Permission to connect to ${new URL(baseUrl).host} was not granted.`);
-    }
-
-    const url = `${baseUrl}/v1/models`;
-    const headers = { 'Content-Type': 'application/json' };
-    if (type === 'openai') {
-      headers['Authorization'] = `Bearer ${apiKey}`;
-    } else {
-      headers['x-goog-api-key'] = apiKey;
-    }
-
-    if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.sendMessage) {
-      return new Promise((resolve, reject) => {
-        chrome.runtime.sendMessage({
-          action: 'fetchCloudAI',
-          url,
-          method: 'GET',
-          headers
-        }, (response) => {
-          if (chrome.runtime.lastError) {
-            reject(new Error(chrome.runtime.lastError.message));
-            return;
-          }
-          if (!response) {
-            reject(new Error("No response received from background script"));
-            return;
-          }
-          if (response.status !== 200) {
-            let errMsg = response.text;
-            try {
-              const parsed = JSON.parse(response.text);
-              if (parsed.error && parsed.error.message) errMsg = parsed.error.message;
-            } catch (e) {}
-            reject(new Error(`API returned status ${response.status}: ${errMsg}`));
-            return;
-          }
-          try {
-            resolve(JSON.parse(response.text));
-          } catch (e) {
-            reject(new Error("Failed to parse API JSON response"));
-          }
-        });
-      });
-    } else {
-      const res = await fetch(url, { method: 'GET', headers });
-      if (!res.ok) {
-        const text = await res.text();
-        let errMsg = text;
-        try {
-          const parsed = JSON.parse(text);
-          if (parsed.error && parsed.error.message) errMsg = parsed.error.message;
-        } catch (e) {}
-        throw new Error(`API returned status ${res.status}: ${errMsg}`);
-      }
-      return res.json();
-    }
-  }
-
-  let localProviders = [];
-  let activeLocalId = null;
-
-  let settingsModalEl = null;
-  let settingsConnectionsList = null;
-  let settingsAddConnBtn = null;
-  let settingsFormEmptyState = null;
-  let settingsFormContent = null;
-  let settingsConnNameInput = null;
-  let settingsCloudTypeSelect = null;
-  let settingsApiKeyInput = null;
-  let settingsTestKeyBtn = null;
-  let settingsVerifyStatusEl = null;
-  let settingsKeyHintEl = null;
-  let settingsUnsupportedNoticeEl = null;
-  let settingsModelInput = null;
-  let settingsModelDropdown = null;
-  let settingsDeleteConnBtn = null;
-  let settingsSaveBtn = null;
-  let settingsCancelBtn = null;
-  let settingsCloseBtn = null;
-
-  function initSettingsDOM() {
-    if (settingsModalEl) return;
-
-    settingsModalEl = document.createElement('div');
-    settingsModalEl.id = 'ai-settings-modal';
-    settingsModalEl.className = 'ai-modal-overlay';
-    settingsModalEl.style.display = 'none';
-
-    settingsModalEl.innerHTML = `
-      <div class="ai-modal-card ai-settings-modal-card" style="width: 760px; max-width: 95vw;">
-        <div class="ai-modal-header">
-          <h3 class="ai-modal-title" style="display:flex; align-items:center; gap:6px;">
-            <span style="color:#a855f7; display:flex; align-items:center;"><ui-icon name="settings"></ui-icon></span>
-            <span data-i18n="ai.settings.title">AI Search Configuration</span> <span class="ai-beta-badge-text" data-i18n="ai.beta">BETA</span>
-          </h3>
-          <button class="ai-modal-close" id="ai-settings-close-btn">&times;</button>
-        </div>
-        <div class="ai-settings-container" style="display: flex; flex-direction: row; height: 480px; align-items: stretch; background: var(--panel, #1e1e1e);">
-          
-          <!-- Left Pane: Connection List -->
-          <div class="ai-settings-sidebar" style="width: 220px; border-right: 1px solid var(--line, #333); display: flex; flex-direction: column; padding: 12px; gap: 10px; flex-shrink: 0; box-sizing: border-box;">
-            <div style="font-size: 0.75rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; color: var(--muted, #888); margin-bottom: 4px;" data-i18n="ai.settings.connections">API Connections</div>
-            <div id="ai-settings-connections-list" style="display: flex; flex-direction: column; gap: 6px; flex: 1; overflow-y: auto;">
-              <!-- Connection items rendered here -->
-            </div>
-            <button class="btn btn-secondary btn-sm" id="ai-settings-add-conn-btn" style="width: 100%; display: flex; align-items: center; justify-content: center; gap: 4px; font-size: 0.78rem; padding: 6px 0; font-weight: 600; border-radius: 6px; cursor: pointer;">
-              <span style="display:inline-flex; align-items:center; font-size:1.1em; font-weight: bold;">+</span> <span data-i18n="ai.settings.addConnection">Add Connection</span>
-            </button>
-          </div>
-
-          <!-- Right Pane: Edit Form -->
-          <div class="ai-settings-form-pane" style="flex: 1; display: flex; flex-direction: column; padding: 16px; gap: 14px; overflow-y: auto; box-sizing: border-box;">
-            <div id="ai-settings-form-empty-state" style="display: none; flex: 1; align-items: center; justify-content: center; flex-direction: column; color: var(--muted, #888); text-align: center; gap: 8px; height: 100%;">
-              <span style="font-size: 1.5rem; opacity: 0.5; color: #a855f7;"><ui-icon name="cloud"></ui-icon></span>
-              <span data-i18n="ai.settings.emptyState">No connection selected. Add or select a connection to edit.</span>
-            </div>
-            <div id="ai-settings-form-content" style="display: flex; flex-direction: column; gap: 12px;">
-              <div id="ai-settings-unsupported-notice" style="display:none; font-size: 0.76rem; border: 1px solid #ef4444; color: #ef4444; padding: 8px 10px; border-radius: 8px; line-height: 1.35;" data-i18n="ai.settings.unsupportedEndpoint">This connection uses a custom API endpoint, which is no longer supported. Only Google Gemini and OpenAI are available. Delete this connection and add a new one.</div>
-              <div class="ai-settings-instructions" style="font-size: 0.76rem; background: var(--panel2, rgba(255,255,255,0.02)); border: 1px solid var(--line, #333); padding: 8px 10px; border-radius: 8px; color: var(--muted, #aaa); line-height: 1.35; margin-bottom: 2px;" data-i18n="ai.settings.instructions">
-                Choose a provider, paste your API key and pick a model. API keys are stored securely in local browser storage.
-              </div>
-
-              <div class="ai-settings-row" style="display:flex; flex-direction:column; gap:4px;">
-                <label style="font-size:0.82rem; font-weight:600; color:var(--txt);" data-i18n="ai.settings.connName">Connection Name</label>
-                <input type="text" id="ai-settings-conn-name" data-i18n-placeholder="ai.settings.connNamePlaceholder" placeholder="e.g. My Gemini Connection" style="padding:6px; background:var(--field, #121212); border:1px solid var(--line, #333); border-radius:4px; color:var(--txt); font-size: 0.85rem;">
-              </div>
-
-              <div class="ai-settings-row" style="display:flex; flex-direction:column; gap:4px;">
-                <label style="font-size:0.82rem; font-weight:600; color:var(--txt);" data-i18n="ai.settings.cloudType">Cloud Provider Type</label>
-                <select id="ai-settings-cloud-type" style="padding:6px; background:var(--field, #121212); border:1px solid var(--line, #333); border-radius:4px; color:var(--txt); font-size: 0.85rem;">
-                  <option value="gemini" data-i18n="ai.settings.cloudType.gemini">Google Gemini API</option>
-                  <option value="openai" data-i18n="ai.settings.cloudType.openai">OpenAI</option>
-                </select>
-              </div>
-
-              <div class="ai-settings-row" style="display:flex; flex-direction:column; gap:4px;">
-                <label style="font-size:0.82rem; font-weight:600; color:var(--txt);" data-i18n="ai.settings.apiKey">API Key / Token</label>
-                <div style="display:flex; gap:6px;">
-                  <input type="password" id="ai-settings-api-key" data-i18n-placeholder="ai.settings.apiKeyPlaceholder" placeholder="Paste your API Key here" style="flex:1; padding:6px; background:var(--field, #121212); border:1px solid var(--line, #333); border-radius:4px; color:var(--txt); font-size: 0.85rem;">
-                  <button class="btn btn-secondary btn-sm" id="ai-settings-test-key-btn" style="padding:0 10px; font-size:0.75rem; height:28px; border-radius:4px; font-weight:600;" data-i18n="ai.settings.verify">Verify</button>
-                </div>
-                <div id="ai-settings-key-hint" style="font-size:0.72rem; color:var(--muted, #888); margin-top:2px;"></div>
-                <div id="ai-settings-verify-status" style="font-size:0.72rem; display:none; margin-top:2px;"></div>
-              </div>
-
-              <div class="ai-settings-row" style="display:flex; flex-direction:column; gap:4px; position:relative;">
-                <label style="font-size:0.82rem; font-weight:600; color:var(--txt);" data-i18n="ai.settings.modelName">Model Name</label>
-                <div class="f-dropdown-container" style="display:flex; flex-direction:column; width:100%; position:relative;">
-                  <input type="text" id="ai-settings-model" data-i18n-placeholder="ai.settings.modelPlaceholder" placeholder="e.g. gemini-3.1-flash-lite" style="width:100%; padding:6px; background:var(--field, #121212); border:1px solid var(--line, #333); border-radius:4px; color:var(--txt); box-sizing:border-box; font-size: 0.85rem;">
-                  <div id="ai-settings-model-dropdown" class="f-dropdown" style="display:none; position:absolute; left:0; top:100%; width:100%; max-height:140px; overflow-y:auto; box-sizing:border-box; z-index:9600;"></div>
-                </div>
-              </div>
-
-              <div style="margin-top: 6px;">
-                <button class="btn btn-sm" id="ai-settings-delete-conn-btn" style="background:transparent; border:1px solid #ef4444; color:#ef4444; font-size:0.75rem; padding:4px 10px; border-radius:4px; font-weight:600; display:flex; align-items:center; gap:4px; cursor:pointer;" data-i18n="ai.settings.deleteConnection">
-                  Delete Connection
-                </button>
-              </div>
-            </div>
-
-          </div>
-        </div>
-        <div class="ai-modal-footer" style="display: flex; gap: 8px; justify-content: flex-end; padding: 12px 20px; border-top: 1px solid var(--line, #333); background: var(--panel, #1e1e1e);">
-          <button class="btn btn-secondary" id="ai-settings-cancel-btn" data-i18n="common.cancel">Cancel</button>
-          <button class="btn btn-primary" id="ai-settings-save-btn" style="background: #7209b7; border-color: #7209b7;" data-i18n="ai.settings.saveConfig">Save Config</button>
-        </div>
-      </div>
-    `;
-
-    document.body.appendChild(settingsModalEl);
-
-    settingsConnectionsList = document.getElementById('ai-settings-connections-list');
-    settingsAddConnBtn = document.getElementById('ai-settings-add-conn-btn');
-    settingsFormEmptyState = document.getElementById('ai-settings-form-empty-state');
-    settingsFormContent = document.getElementById('ai-settings-form-content');
-    settingsConnNameInput = document.getElementById('ai-settings-conn-name');
-    settingsCloudTypeSelect = document.getElementById('ai-settings-cloud-type');
-    settingsApiKeyInput = document.getElementById('ai-settings-api-key');
-    settingsTestKeyBtn = document.getElementById('ai-settings-test-key-btn');
-    settingsVerifyStatusEl = document.getElementById('ai-settings-verify-status');
-    settingsKeyHintEl = document.getElementById('ai-settings-key-hint');
-    settingsUnsupportedNoticeEl = document.getElementById('ai-settings-unsupported-notice');
-    settingsModelInput = document.getElementById('ai-settings-model');
-    
-    // Create the dropdown programmatically and append to the overlay backdrop so it escapes form pane clipping
-    settingsModelDropdown = document.createElement('div');
-    settingsModelDropdown.id = 'ai-settings-model-dropdown';
-    settingsModelDropdown.className = 'f-dropdown';
-    settingsModelDropdown.style.display = 'none';
-    settingsModelDropdown.style.position = 'fixed';
-    settingsModelDropdown.style.maxHeight = '140px';
-    settingsModelDropdown.style.overflowY = 'auto';
-    settingsModelDropdown.style.boxSizing = 'border-box';
-    settingsModelDropdown.style.zIndex = '9600';
-    settingsModalEl.appendChild(settingsModelDropdown);
-
-    settingsDeleteConnBtn = document.getElementById('ai-settings-delete-conn-btn');
-    settingsSaveBtn = document.getElementById('ai-settings-save-btn');
-    settingsCancelBtn = document.getElementById('ai-settings-cancel-btn');
-    settingsCloseBtn = document.getElementById('ai-settings-close-btn');
-
-    settingsCloudTypeSelect.addEventListener('change', () => {
-      if (settingsCloudTypeSelect.value === 'openai') {
-        if (!settingsModelInput.value.trim() || settingsModelInput.value === 'gemini-3.1-flash-lite') {
-          settingsModelInput.value = 'gpt-4o-mini';
-        }
-        allAvailableModels = DEFAULT_OPENAI_MODELS;
-      } else {
-        if (!settingsModelInput.value.trim() || settingsModelInput.value === 'gpt-4o-mini') {
-          settingsModelInput.value = 'gemini-3.1-flash-lite';
-        }
-        allAvailableModels = DEFAULT_GEMINI_MODELS;
-      }
-      updateKeyHint();
-      if (settingsModelDropdown.style.display !== 'none') {
-        showModelDropdownImpl();
-      }
-    });
-
-    settingsAddConnBtn.addEventListener('click', () => {
-      if (localProviders.length >= 4) return;
-      saveCurrentFormValues();
-      const newId = 'custom-cloud-' + Date.now();
-      const newConn = {
-        id: newId,
-        displayName: L('ai.settings.newConnection', 'New Connection'),
-        providerType: 'gemini',
-        apiKey: '',
-        modelName: 'gemini-3.1-flash-lite',
-        isEnabled: true
-      };
-      localProviders.push(newConn);
-      activeLocalId = newId;
-      renderConnectionsList();
-      loadSelectedConnectionToForm();
-    });
-
-    settingsDeleteConnBtn.addEventListener('click', async () => {
-      const p = localProviders.find(item => item.id === activeLocalId);
-      if (!p) return;
-
-      const confirmFn = window.customConfirm || global.customConfirm;
-      const confirmMsg = L('ai.settings.confirmDelete', `Delete connection "${p.displayName}"?`, { name: p.displayName });
-      const isConfirmed = confirmFn ? await confirmFn(confirmMsg, L('ai.settings.confirmDeleteTitle', 'Confirm Delete')) : confirm(confirmMsg);
-      if (!isConfirmed) return;
-
-      localProviders = localProviders.filter(item => item.id !== activeLocalId);
-      activeLocalId = localProviders.length > 0 ? localProviders[0].id : null;
-      renderConnectionsList();
-      loadSelectedConnectionToForm();
-    });
-
-    settingsCancelBtn.addEventListener('click', () => {
-      AISettingsDialog.close();
-    });
-    settingsCloseBtn.addEventListener('click', () => {
-      AISettingsDialog.close();
-    });
-    settingsModalEl.addEventListener('click', (e) => {
-      if (e.target === settingsModalEl) AISettingsDialog.close();
-    });
-
-    function renderModelDropdown(filterText = '') {
-      if (!settingsModelDropdown) return;
-      settingsModelDropdown.innerHTML = '';
-      
-      const normalizedQuery = filterText.toLowerCase().trim();
-      const filtered = allAvailableModels.filter(m => m.toLowerCase().includes(normalizedQuery));
-      
-      if (filtered.length === 0) {
-        const empty = document.createElement('div');
-        empty.className = 'f-dropdown-item empty';
-        empty.textContent = L('ai.settings.noMatchingModels', 'No matching models');
-        settingsModelDropdown.appendChild(empty);
-      } else {
-        filtered.forEach(modelName => {
-          const item = document.createElement('div');
-          item.className = 'f-dropdown-item';
-          item.textContent = modelName;
-          
-          item.addEventListener('click', (e) => {
-            e.stopPropagation();
-            settingsModelInput.value = modelName;
-            hideModelDropdownImpl();
-          });
-          settingsModelDropdown.appendChild(item);
-        });
-      }
-    }
-
-    function showModelDropdownImpl() {
-      if (!settingsModelDropdown || !settingsModelInput) return;
-      renderModelDropdown(settingsModelInput.value);
-      
-      const rect = settingsModelInput.getBoundingClientRect();
-      settingsModelDropdown.style.left = `${rect.left}px`;
-      settingsModelDropdown.style.top = `${rect.bottom + 4}px`;
-      settingsModelDropdown.style.width = `${rect.width}px`;
-      settingsModelDropdown.style.display = 'flex';
-      
-      if (window.LayerManager) {
-        window.LayerManager.open(settingsModelDropdown, null, { isPopover: true });
-      }
-    }
-
-    function hideModelDropdownImpl() {
-      if (!settingsModelDropdown) return;
-      settingsModelDropdown.style.display = 'none';
-      if (window.LayerManager) {
-        window.LayerManager.close(settingsModelDropdown);
-      }
-    }
-    
-    hideModelDropdown = hideModelDropdownImpl;
-
-    settingsModelInput.addEventListener('focus', () => {
-      if (allAvailableModels.length > 0) {
-        showModelDropdownImpl();
-      }
-    });
-
-    settingsModelInput.addEventListener('input', () => {
-      if (allAvailableModels.length > 0) {
-        showModelDropdownImpl();
-      }
-    });
-
-    document.addEventListener('mousedown', (e) => {
-      if (!settingsModelDropdown || !settingsModelInput) return;
-      if (!settingsModelDropdown.contains(e.target) && !settingsModelInput.contains(e.target)) {
-        hideModelDropdownImpl();
-      }
-    });
-
-    const formPane = settingsModalEl.querySelector('.ai-settings-form-pane');
-    if (formPane) {
-      formPane.addEventListener('scroll', () => {
-        hideModelDropdownImpl();
-      });
-    }
-
-    settingsTestKeyBtn.addEventListener('click', async () => {
-      const type = settingsCloudTypeSelect.value;
-      const apiKey = settingsApiKeyInput.value.trim();
-
-      if (!apiKey) {
-        settingsVerifyStatusEl.style.display = 'block';
-        settingsVerifyStatusEl.style.color = '#ef4444';
-        settingsVerifyStatusEl.textContent = L('ai.settings.enterKeyFirst', 'Please enter an API Key first.');
-        return;
-      }
-
-      settingsVerifyStatusEl.style.display = 'block';
-      settingsVerifyStatusEl.style.color = '#a855f7';
-      settingsVerifyStatusEl.textContent = L('ai.settings.verifying', 'Verifying connection...');
-      allAvailableModels = [];
-      hideModelDropdownImpl();
-
-      try {
-        const result = await testConnection(type, apiKey);
-        let models = [];
-        
-        if (type === 'openai') {
-          if (result.data && Array.isArray(result.data)) {
-            models = result.data
-              .map(m => m.id)
-              .filter(id => id.includes('gpt') || id.includes('o1') || id.includes('o3') || id.includes('claude'));
-          }
-        } else {
-          if (result.models && Array.isArray(result.models)) {
-            models = result.models
-              .map(m => {
-                const name = m.name || '';
-                return name.startsWith('models/') ? name.substring(7) : name;
-              })
-              .filter(name => name.includes('gemini') || name.includes('learnlm'));
-          }
-        }
-
-        if (models.length === 0) {
-          settingsVerifyStatusEl.style.color = '#eab308';
-          settingsVerifyStatusEl.textContent = L('ai.settings.connectedNoModels', 'Connected, but no matching models were found.');
-          return;
-        }
-
-        models.sort();
-        allAvailableModels = models;
-
-        settingsVerifyStatusEl.style.color = '#22c55e';
-        settingsVerifyStatusEl.textContent = L('ai.settings.connectedModels', `Connected! ${models.length} models loaded. Select from dropdown or type.`, { count: models.length });
-        showModelDropdownImpl();
-
-      } catch (err) {
-        settingsVerifyStatusEl.style.color = '#ef4444';
-        settingsVerifyStatusEl.textContent = L('ai.settings.verifyFailed', `Verification failed: ${err.message}`, { error: err.message });
-      }
-    });
-
-    settingsSaveBtn.addEventListener('click', async () => {
-      saveCurrentFormValues();
-      
-      const baseUrls = new Set(localProviders
-        .filter(p => !global.CustomCloudProvider.hasUnsupportedEndpoint(p))
-        .map(p => global.CustomCloudProvider.baseUrlFor(p.providerType)));
-      for (const baseUrl of baseUrls) {
-        try {
-          await requestHostPermission(baseUrl);
-        } catch (e) {
-          console.error("Failed to request permission for", baseUrl, e);
-        }
-      }
-      
-      if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
-        await chrome.storage.local.set({ ai_custom_providers: localProviders });
-
-        // Ensure active provider choice is still valid
-        let selected = 'chrome-prompt-api';
-        const data = await chrome.storage.local.get(['ai_selected_provider']);
-        if (data.ai_selected_provider) selected = data.ai_selected_provider;
-
-        const usable = localProviders.filter(p => !global.CustomCloudProvider.hasUnsupportedEndpoint(p));
-        if (selected !== 'chrome-prompt-api' && !usable.some(p => p.id === selected)) {
-          await chrome.storage.local.set({ ai_selected_provider: usable[0]?.id || 'chrome-prompt-api' });
-        }
-      }
-
-      if (global.aiProviderRegistry) {
-        await global.aiProviderRegistry.reloadCustomProviders();
-      }
-      
-      AISettingsDialog.close();
-      
-      if (modalEl && modalEl.style.display !== 'none') {
-        await updateAvailabilityUI();
-      }
-      if (window.updateAIFilterButtonState) {
-        window.updateAIFilterButtonState();
-      }
-    });
-
-    // Translate the static settings markup, and re-translate + re-render the
-    // dynamic connection list / form chrome when the language switches.
-    if (window.i18n) {
-      window.i18n.applyDOM(settingsModalEl);
-      window.i18n.onChange(() => {
-        if (!settingsModalEl) return;
-        window.i18n.applyDOM(settingsModalEl);
-        if (settingsModalEl.style.display !== 'none') {
-          renderConnectionsList();
-          loadSelectedConnectionToForm();
-        }
-      });
-    }
-  }
-
-  function saveCurrentFormValues() {
-    if (!activeLocalId) return;
-    const p = localProviders.find(item => item.id === activeLocalId);
-    if (!p || global.CustomCloudProvider.hasUnsupportedEndpoint(p)) return;
-
-    p.displayName = settingsConnNameInput.value.trim() || L('ai.settings.untitledConnection', 'Untitled Connection');
-    p.providerType = settingsCloudTypeSelect.value;
-    p.apiKey = settingsApiKeyInput.value.trim();
-    delete p.endpoint;
-    p.modelName = settingsModelInput.value.trim() || (p.providerType === 'openai' ? 'gpt-4o-mini' : 'gemini-3.1-flash-lite');
-  }
-
-  function renderConnectionsList() {
-    if (!settingsConnectionsList) return;
-    settingsConnectionsList.innerHTML = '';
-
-    localProviders.forEach(p => {
-      const item = document.createElement('div');
-      item.className = `ai-settings-item ${p.id === activeLocalId ? 'active' : ''}`;
-      
-      // Determine badge color
-      const isGemini = p.providerType === 'gemini';
-      const unsupported = global.CustomCloudProvider.hasUnsupportedEndpoint(p);
-      const badgeText = isGemini ? 'Gemini' : 'OpenAI';
-      const statusText = unsupported ? L('ai.tab.byok.customEndpoint', 'Custom Endpoint')
-        : p.apiKey ? L('ai.settings.badge.configured', 'Configured') : L('ai.settings.badge.unconfigured', 'Unconfigured');
-      const statusColor = unsupported ? '#ef4444' : p.apiKey ? '#22c55e' : '#eab308';
-      const badgeStyle = isGemini 
-        ? 'background: rgba(168, 85, 247, 0.15); color: #c084fc; border: 1px solid rgba(168, 85, 247, 0.3);' 
-        : 'background: rgba(16, 185, 129, 0.15); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.3);';
-
-      item.style.cssText = `
-        padding: 8px 10px;
-        border-radius: 6px;
-        cursor: pointer;
-        display: flex;
-        flex-direction: column;
-        gap: 3px;
-        border: 1px solid transparent;
-        transition: all 0.15s ease-in-out;
-        box-sizing: border-box;
-      `;
-
-      item.innerHTML = `
-        <div style="font-size: 0.8rem; font-weight: 600; color: var(--txt); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${htmlEsc(p.displayName || '')}</div>
-        <div style="display: flex; align-items: center; justify-content: space-between; gap: 4px;">
-          <span style="font-size: 0.6rem; font-weight: 600; border-radius: 4px; padding: 1px 4px; text-transform: uppercase; ${badgeStyle}">${badgeText}</span>
-          <span style="font-size: 0.65rem; color: ${statusColor}; font-weight: 500;">${statusText}</span>
-        </div>
-      `;
-
-      item.addEventListener('click', () => {
-        if (p.id === activeLocalId) return;
-        saveCurrentFormValues();
-        activeLocalId = p.id;
-        renderConnectionsList();
-        loadSelectedConnectionToForm();
-      });
-
-      // Hover styles via JavaScript for robustness
-      item.addEventListener('mouseenter', () => {
-        if (p.id !== activeLocalId) {
-          item.style.backgroundColor = 'var(--panel2, rgba(255,255,255,0.03))';
-          item.style.borderColor = 'var(--line, #333)';
-        }
-      });
-      item.addEventListener('mouseleave', () => {
-        if (p.id !== activeLocalId) {
-          item.style.backgroundColor = 'transparent';
-          item.style.borderColor = 'transparent';
-        }
-      });
-
-      // Selected styles applied via CSS class but fallback inline style just in case
-      if (p.id === activeLocalId) {
-        item.style.backgroundColor = 'rgba(168, 85, 247, 0.08)';
-        item.style.borderColor = '#a855f7';
-      }
-
-      settingsConnectionsList.appendChild(item);
-    });
-
-    if (settingsAddConnBtn) {
-      if (localProviders.length >= 4) {
-        settingsAddConnBtn.disabled = true;
-        settingsAddConnBtn.style.opacity = '0.5';
-        settingsAddConnBtn.style.cursor = 'not-allowed';
-        settingsAddConnBtn.title = L('ai.settings.maxConnections', 'Maximum of 4 custom connections reached');
-      } else {
-        settingsAddConnBtn.disabled = false;
-        settingsAddConnBtn.style.opacity = '1';
-        settingsAddConnBtn.style.cursor = 'pointer';
-        settingsAddConnBtn.title = '';
-      }
-    }
-  }
-
-  function updateKeyHint() {
-    if (!settingsKeyHintEl || !settingsCloudTypeSelect) return;
-    const type = settingsCloudTypeSelect.value;
-    if (type === 'openai') {
-      settingsKeyHintEl.innerHTML = L('ai.settings.keyHintOpenai', `Get your API key at <a href="https://platform.openai.com/api-keys" target="_blank" style="color:#10b981; text-decoration:underline;">OpenAI API Keys</a>.`);
-    } else {
-      settingsKeyHintEl.innerHTML = L('ai.settings.keyHintGemini', `Get your API key at <a href="https://aistudio.google.com/" target="_blank" style="color:#a855f7; text-decoration:underline;">Google AI Studio</a>.`);
-    }
-  }
-
-  function loadSelectedConnectionToForm() {
-    if (!activeLocalId) {
-      settingsFormEmptyState.style.display = 'flex';
-      settingsFormContent.style.display = 'none';
+  function onClick(e) {
+    if (e.target === overlay) { close(); return; }
+    const rm = e.target.closest('[data-rm]');
+    if (rm && result) {
+      const [ci, ri] = rm.dataset.rm.split(':').map(Number);
+      result.ir = withoutCondition(result.ir, ci, ri);
+      renderResult();
+      recount();
+      const next = el.result.querySelector('[data-rm]') || el.result.querySelector('.ais-refine input');
+      if (next) next.focus();
       return;
     }
-
-    settingsFormEmptyState.style.display = 'none';
-    settingsFormContent.style.display = 'flex';
-
-    const p = localProviders.find(item => item.id === activeLocalId);
-    if (!p) return;
-
-    settingsConnNameInput.value = p.displayName || '';
-    settingsCloudTypeSelect.value = p.providerType || 'gemini';
-    settingsApiKeyInput.value = p.apiKey || '';
-    settingsModelInput.value = p.modelName || '';
-    settingsVerifyStatusEl.style.display = 'none';
-    settingsVerifyStatusEl.textContent = '';
-    allAvailableModels = p.providerType === 'openai' ? DEFAULT_OPENAI_MODELS : DEFAULT_GEMINI_MODELS;
-
-    const unsupported = global.CustomCloudProvider.hasUnsupportedEndpoint(p);
-    settingsUnsupportedNoticeEl.style.display = unsupported ? 'block' : 'none';
-    for (const el of [settingsConnNameInput, settingsCloudTypeSelect, settingsApiKeyInput, settingsTestKeyBtn, settingsModelInput]) {
-      el.disabled = unsupported;
-    }
-    updateKeyHint();
+    const b = e.target.closest('[data-act]');
+    if (!b) return;
+    const act = b.dataset.act;
+    if (act === 'close') close();
+    else if (act === 'submit') submit();
+    else if (act === 'settings') openSettings();
+    else if (act === 'stop') stopSearch();
+    else if (act === 'minimize') close();
+    else if (act === 'edit' || act === 'rephrase') backToIdle(job ? job.query : '');
+    else if (act === 'retry') retry();
+    else if (act === 'thorough') { setLevel('thorough'); retry(); }
+    else if (act === 'fast') { setLevel('fast'); retry(); }
+    else if (act === 'apply') applyResult(result);
+    else if (act === 'builder') openBuilder(result);
+    else if (act === 'refine') refine();
+    else if (act === 'fix') fixWarning(Number(b.dataset.w));
+    else if (act === 'dismiss') dismissWarning(Number(b.dataset.w));
   }
 
-  async function loadSettingsToUI() {
-    let configs = [];
-    if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
-      const data = await chrome.storage.local.get(['ai_custom_providers']);
-      configs = data.ai_custom_providers || [];
-    }
-
-    localProviders = configs.map(c => ({...c}));
-    activeLocalId = localProviders.length > 0 ? localProviders[0].id : null;
-
-    renderConnectionsList();
-    loadSelectedConnectionToForm();
+  function openSettings() {
+    if (global.AISettingsDialog) global.AISettingsDialog.open();
   }
 
-  const AISettingsDialog = {
-    open: function() {
-      initSettingsDOM();
-      loadSettingsToUI();
-      settingsModalEl.style.display = 'flex';
-      if (window.LayerManager) {
-        window.LayerManager.open(settingsModalEl);
-      }
-    },
-    close: function() {
-      if (settingsModalEl) {
-        if (typeof hideModelDropdown === 'function') {
-          hideModelDropdown();
-        }
-        settingsModalEl.style.display = 'none';
-        if (window.LayerManager) {
-          window.LayerManager.close(settingsModalEl);
-        }
-      }
-    }
-  };
-  global.AISettingsDialog = AISettingsDialog;
-
-  function handleTextInput() {
-    const val = textInput.value;
-    document.getElementById('ai-char-count').textContent = val.length;
-
-    // Check if input is valid and we are not downloading/generating
-    const isGenerating = progressContainer.style.display === 'block' && !downloadProgressActive;
-    if (val.trim().length > 0 && !isGenerating && !downloadProgressActive) {
-      submitBtn.removeAttribute('disabled');
-      applyDirectBtn.removeAttribute('disabled');
-    } else {
-      submitBtn.setAttribute('disabled', 'true');
-      applyDirectBtn.setAttribute('disabled', 'true');
-    }
+  function setLevel(l) {
+    level = LEVELS.includes(l) ? l : 'auto';
+    localStorage.setItem('aiSearchReasoningLevel', level);
+    renderLevel();
   }
 
-  function handleKeyDown(e) {
-    if (e.key === 'Enter' && !e.shiftKey) {
-      e.preventDefault();
-      if (!submitBtn.hasAttribute('disabled')) {
-        applyDirectly = false;
-        handleSubmit();
-      }
-    } else if (e.key === 'Escape') {
-      close();
-    }
-  }
-
-  async function updateProviderCardsUI() {
-    const container = document.getElementById('ai-modal-tabs-container');
-    if (!container) return;
-    container.innerHTML = '';
-
-    // Determine which tab is active based on storage
-    let selectedProvider = 'chrome-prompt-api';
-    if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
-      const data = await chrome.storage.local.get(['ai_selected_provider']);
-      if (data.ai_selected_provider) selectedProvider = data.ai_selected_provider;
-    }
-
-    if (global.aiProviderRegistry) {
-      await global.aiProviderRegistry.ensureInitialized();
-    }
-    const allProviders = global.aiProviderRegistry ? global.aiProviderRegistry.providers : [];
-
-    // Helper to get globalTooltip
-    let globalTooltip = document.getElementById('fb-global-logic-tooltip');
-    if (!globalTooltip) {
-      globalTooltip = document.createElement('div');
-      globalTooltip.id = 'fb-global-logic-tooltip';
-      globalTooltip.className = 'logic-tooltip';
-      globalTooltip.style.display = 'none';
-      document.body.appendChild(globalTooltip);
-    }
-
-    function createTab(id, active, iconName, iconColor, tooltipHtml, onClick) {
-      const tab = document.createElement('div');
-      tab.className = `ai-modal-tab ${active ? 'active' : ''}`;
-      tab.id = id;
-      tab.innerHTML = `<span style="display:flex; align-items:center; color:${iconColor};"><ui-icon name="${iconName}"></ui-icon></span>`;
-      tab.onmouseenter = () => {
-        if (window.LayerManager) {
-          globalTooltip.innerHTML = tooltipHtml;
-          globalTooltip.classList.add('right-tooltip');
-          globalTooltip.style.transform = 'none';
-          globalTooltip.style.display = 'block';
-          const rect = tab.getBoundingClientRect();
-          const tooltipHeight = globalTooltip.offsetHeight || 60;
-          globalTooltip.style.position = 'absolute';
-          globalTooltip.style.top = (rect.top + window.scrollY + (rect.height - tooltipHeight) / 2) + 'px';
-          globalTooltip.style.left = (rect.right + window.scrollX + 8) + 'px';
-          window.LayerManager.open(globalTooltip, tab, { isPopover: true, direction: 'right' });
-        }
-      };
-      tab.onmouseleave = () => {
-        if (window.LayerManager) {
-          globalTooltip.classList.remove('right-tooltip');
-          globalTooltip.style.display = 'none';
-          window.LayerManager.close(globalTooltip);
-        }
-      };
-      tab.addEventListener('click', onClick);
-      return tab;
-    }
-
-    // 1. Render Gemini Nano Tab
-    const nanoProvider = allProviders.find(p => p.id === 'chrome-prompt-api');
-    if (nanoProvider) {
-      const avail = await nanoProvider.getAvailability();
-      let badgeText = L('ai.tab.nano.checking', 'Checking...');
-      let badgeColor = '#eab308';
-      if (avail === 'available' || avail === 'supported') {
-        badgeText = L('ai.tab.nano.available', 'Available');
-        badgeColor = '#22c55e';
-      } else if (avail === 'downloadable') {
-        badgeText = L('ai.tab.nano.downloadable', 'Downloadable');
-        badgeColor = '#eab308';
-      } else if (avail === 'downloading') {
-        badgeText = L('ai.tab.nano.downloading', 'Downloading...');
-        badgeColor = '#3b82f6';
-      } else {
-        badgeText = L('ai.tab.nano.unsupported', 'Unsupported');
-        badgeColor = '#ef4444';
-      }
-
-
-      const nanoTooltip = `
-        <div style="font-weight: 600; font-size: 0.85rem; margin-bottom: 2px;">${L('ai.tab.nano.title', 'Gemini Nano')}</div>
-        <div style="font-size: 0.72rem; color: var(--muted, #888); margin-bottom: 4px;">${L('ai.tab.nano.subtitle', 'Built-in Local AI')}</div>
-        <div style="font-size: 0.72rem; font-weight: 500; color: ${badgeColor};">${badgeText}</div>
-      `;
-      container.appendChild(createTab('ai-provider-tab-nano', selectedProvider === 'chrome-prompt-api', 'sparkles', '#60a5fa', nanoTooltip, () => selectProvider('chrome-prompt-api')));
-    }
-
-    // 2. Render Custom Cloud Connections (BYOK only). The hosted 'ado-atlas-cloud'
-    // provider holds no local config/key, so it is never a BYOK card.
-    const customProviders = allProviders.filter(p => p.id !== 'chrome-prompt-api' && p.id !== 'custom-cloud' && p.id !== 'ado-atlas-cloud');
-    for (const provider of customProviders) {
-      const isGemini = provider.config.providerType === 'gemini';
-      const isConfigured = !!provider.config.apiKey;
-      
-      const badgeText = isConfigured ? L('ai.tab.byok.configured', 'Configured') : L('ai.tab.byok.unconfigured', 'Unconfigured');
-      const badgeColor = isConfigured ? '#22c55e' : '#eab308';
-
-      const subtitle = isGemini ? L('ai.tab.byok.geminiSubtitle', 'Google AI Studio') : L('ai.tab.byok.openaiSubtitle', 'OpenAI Platform');
-
-      const iconColor = isGemini ? '#a855f7' : '#10b981';
-      const tooltip = `
-        <div style="font-weight: 600; font-size: 0.85rem; margin-bottom: 2px;">${htmlEsc(provider.displayName || '')}</div>
-        <div style="font-size: 0.72rem; color: var(--muted, #888); margin-bottom: 4px;">${subtitle}</div>
-        <div style="font-size: 0.72rem; font-weight: 500; color: ${badgeColor};">${badgeText}</div>
-      `;
-      container.appendChild(createTab(`ai-provider-tab-${provider.id}`, selectedProvider === provider.id, 'cloud', iconColor, tooltip, () => selectProvider(provider.id)));
-    }
-
-    // 3. Render Add/Config Tab
-    const settingsTab = document.createElement('div');
-    settingsTab.className = 'ai-modal-tab add-tab';
-    settingsTab.id = 'ai-provider-tab-settings';
-    settingsTab.style.marginTop = '12px'; // separator margin
-    settingsTab.innerHTML = `<span style="display:flex; align-items:center; color:#a855f7; font-size:1.1rem;"><ui-icon name="plus"></ui-icon></span>`;
-    
-    settingsTab.onmouseenter = () => {
-      if (window.LayerManager) {
-        globalTooltip.innerHTML = `
-          <div style="font-weight: 600; font-size: 0.85rem; margin-bottom: 2px;">${L('ai.tab.config.title', 'Configure AI...')}</div>
-          <div style="font-size: 0.72rem; color: var(--muted, #888);">${L('ai.tab.config.subtitle', 'Manage models and API connections')}</div>
-        `;
-        globalTooltip.classList.add('right-tooltip');
-        globalTooltip.style.transform = 'none'; // reset global CSS translate
-        globalTooltip.style.display = 'block';
-        const rect = settingsTab.getBoundingClientRect();
-        const tooltipWidth = globalTooltip.offsetWidth || 200;
-        const tooltipHeight = globalTooltip.offsetHeight || 45;
-        globalTooltip.style.position = 'absolute';
-        globalTooltip.style.top = (rect.top + window.scrollY + (rect.height - tooltipHeight) / 2) + 'px';
-        globalTooltip.style.left = (rect.right + window.scrollX + 8) + 'px';
-        window.LayerManager.open(globalTooltip, settingsTab, { isPopover: true, direction: 'right' });
-      }
-    };
-    settingsTab.onmouseleave = () => {
-      if (window.LayerManager) {
-        globalTooltip.classList.remove('right-tooltip');
-        globalTooltip.style.display = 'none';
-        window.LayerManager.close(globalTooltip);
-      }
-    };
-
-    settingsTab.addEventListener('click', () => {
-      if (global.AISettingsDialog) {
-        global.AISettingsDialog.open();
-      }
+  function renderLevel() {
+    if (!el.seg) return;
+    el.seg.querySelectorAll('[data-level]').forEach(b => {
+      const on = b.dataset.level === level;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-checked', String(on));
+      b.tabIndex = on ? 0 : -1;
+      b.title = L(`ai.reasoning.${b.dataset.level}Title`, '');
     });
-    container.appendChild(settingsTab);
+    el.hint.textContent = provider ? providerNote(level, provider) : '';
   }
 
-  async function selectProvider(providerId) {
-    if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
-      await chrome.storage.local.set({ ai_selected_provider: providerId });
-    }
-
-    if (window.updateAIFilterButtonState) {
-      window.updateAIFilterButtonState();
-    }
-    
-    await updateAvailabilityUI();
-  }
-
-  async function updateAvailabilityUI() {
-    if (!global.aiProviderRegistry) {
-      showError(L('ai.error.serviceNotInit', "AI Service Layer is not initialized."));
-      return;
-    }
-
-    await updateProviderCardsUI();
-    activeProvider = await global.aiProviderRegistry.getActive();
-    updateReasoningNote();
-    const helpTrigger = document.getElementById('ai-search-help-trigger');
-    if (helpTrigger) {
-      if (activeProvider && activeProvider.id === 'chrome-prompt-api') {
-        helpTrigger.setAttribute('data-i18n-tooltip', 'ai.helpTooltip.nano');
-        helpTrigger.setAttribute('data-tooltip-html', L('ai.helpTooltip.nano',
-          '<b>Privacy-First On-Device AI</b><br/><br/>' +
-          'This feature runs <b>entirely locally</b> on your machine using Google Chrome\'s built-in Gemini Nano model.<br/><br/>' +
-          '<b>100% Private & Secure:</b> Your queries, dynamic fields, and work item data never leave your browser and are never sent to external servers.'
-        ));
-      } else {
-        helpTrigger.setAttribute('data-i18n-tooltip', 'ai.helpTooltip.cloud');
-        helpTrigger.setAttribute('data-tooltip-html', L('ai.helpTooltip.cloud',
-          '<b>Custom Cloud AI</b><br/><br/>' +
-          'This feature calls your configured cloud AI endpoint (Google Gemini or OpenAI).<br/><br/>' +
-          '<b>External Requests:</b> Your queries, dynamic fields, and work item metadata will be sent to the configured provider API to compile the search filters.'
-        ));
-      }
-    }
-
-    if (!activeProvider) {
-      showError(L('ai.error.notSupported', "Chrome Built-in AI is not supported. Please configure a Custom Cloud AI provider under 'Configure AI...' to enable search."));
-      textInput.setAttribute('disabled', 'true');
-      submitBtn.setAttribute('disabled', 'true');
-      applyDirectBtn.setAttribute('disabled', 'true');
-      return;
-    }
-
-    const avail = await activeProvider.getAvailability();
-    if (avail === 'unsupported') {
-      showError(L('ai.error.unsupportedDevice', "Built-in AI is unsupported on this device. Ensure your system meets hardware requirements (at least 22GB free space) and flags are enabled."));
-      textInput.setAttribute('disabled', 'true');
-      submitBtn.setAttribute('disabled', 'true');
-      applyDirectBtn.setAttribute('disabled', 'true');
-    } else if (avail === 'downloadable') {
-      if (activeProvider.id === 'chrome-prompt-api') {
-        showInfo(L('ai.info.nanoReady', "Built-in Gemini Nano model is ready to download. Searching will download the model first (~22MB download, ~250MB unpacked)."));
-        submitBtn.textContent = L('ai.downloadAndSearch', 'Download & Search');
-      } else {
-        showInfo(L('ai.info.cloudNeedsConfig', "Custom Cloud provider requires configuration. Click 'Configure AI...' to input your API Key."));
-        submitBtn.textContent = L('ai.search', 'Search');
-      }
-      handleTextInput();
-    } else if (avail === 'downloading') {
-      showProgress(L('ai.status.downloadingModel', "Downloading on-device AI model..."), 0);
-      submitBtn.setAttribute('disabled', 'true');
-      applyDirectBtn.setAttribute('disabled', 'true');
-      activeProvider.ensureReady((progress) => {
-        showProgress(L('ai.status.downloadingModel', "Downloading on-device AI model..."), progress);
-      }).then(() => {
-        updateAvailabilityUI();
-      }).catch(e => {
-        showError(L('ai.status.modelDownloadFailed', "Model download failed: " + e.message, { error: e.message }));
-      });
-    } else {
-      clearStatus();
-      submitBtn.textContent = L('ai.searchPreview', 'Search (Preview)');
-      handleTextInput();
-    }
-  }
-
-  function showError(msg) {
-    errorEl.textContent = msg;
-    errorEl.className = 'ai-error-message';
-    errorEl.style.display = 'block';
-  }
-
-  function showInfo(msg) {
-    errorEl.textContent = msg;
-    errorEl.className = 'ai-info-message';
-    errorEl.style.display = 'block';
-  }
-
-  function clearStatus() {
-    errorEl.style.display = 'none';
-    errorEl.textContent = '';
-  }
-
-  function showProgress(statusText, progressVal) {
-    progressContainer.style.display = 'block';
-    progressStatus.textContent = statusText;
-    const pct = Math.round(progressVal * 100);
-    document.getElementById('ai-search-percent-text').textContent = pct + '%';
-    progressFill.style.width = pct + '%';
-    submitBtn.setAttribute('disabled', 'true');
-    applyDirectBtn.setAttribute('disabled', 'true');
-
-    // Also update background status card
-    if (backgroundStatusEl) {
-      backgroundStatusText.textContent = statusText;
-      backgroundPercentText.textContent = pct + '%';
-      backgroundProgressFill.style.width = pct + '%';
-      setCardButtons(isSearchingActive ? 'running' : 'none');
-
-      if (!isDialogVisible) {
-        backgroundStatusEl.style.display = 'flex';
-      }
-    }
-  }
-
-  // Which background-card buttons are visible: 'running' → Stop; 'done' → Dismiss + View Filters;
-  // 'failed' → Dismiss + Try again; 'none' → nothing.
-  function setCardButtons(mode) {
-    if (!backgroundStatusEl) return;
-    const footer = backgroundStatusEl.querySelector('.ai-bg-footer');
-    footer.style.display = mode === 'none' ? 'none' : 'flex';
-    document.getElementById('ai-bg-stop-btn').style.display = mode === 'running' ? '' : 'none';
-    document.getElementById('ai-bg-dismiss-btn').style.display = mode === 'running' ? 'none' : '';
-    backgroundActionBtn.style.display = mode === 'running' ? 'none' : '';
-    backgroundActionBtn.textContent = mode === 'failed' ? L('ai.search.tryAgain', 'Try again') : L('ai.bg.viewFilters', 'View Filters');
-  }
-
-  // Footer while searching: Stop + Minimize instead of Cancel.
-  function setSearchingFooter(searching) {
-    if (!stopBtn) return;
-    stopBtn.style.display = searching ? '' : 'none';
-    cancelBtn.textContent = searching ? L('ai.search.minimize', 'Minimize') : L('common.cancel', 'Cancel');
-    cancelBtn.title = searching ? L('ai.search.minimizeTitle', 'Hide this dialog; the search continues in the background') : '';
-  }
-
-  function warningMessages(list) {
-    return (list || []).map(w => (w && typeof w === 'object') ? (w.message || String(w.value || '')) : String(w)).filter(Boolean);
-  }
-
-  // Shown as text for now; the redesign turns these into chips.
-  function showWarnings(result) {
-    const lines = warningMessages(result && result.warnings);
-    if (!lines.length) return;
-    const text = lines.join('\n');
-    const warnText = L('ai.warnings.title', "AI Warnings:\n" + text, { warnings: text });
-    if (window.customAlert) window.customAlert(warnText, L('ai.warnings.dialogTitle', "AI Search Warning"));
-  }
-
-  function showTimeoutError() {
-    showError(L('ai.search.timeout', 'The AI did not answer in time.'));
-    const retry = document.createElement('button');
-    retry.className = 'btn btn-secondary btn-sm';
-    retry.style.marginLeft = '8px';
-    retry.textContent = L('ai.search.tryAgain', 'Try again');
-    retry.addEventListener('click', retryLastSearch);
-    errorEl.appendChild(retry);
-  }
-
-  function retryLastSearch() {
-    if (!lastSubmit) return;
-    if (!isDialogVisible) open(lastSubmit.query);
-    textInput.value = lastSubmit.query;
-    applyDirectly = lastSubmit.applyDirectly;
-    handleTextInput();
-    handleSubmit();
-  }
-
-  // The user's Stop: really aborts every model call; nothing is applied afterwards.
-  function stopSearch() {
-    if (activeRun) activeRun.abort();
-  }
-
-  function providerNote(level, provider) {
-    const where = provider && global.AIShared && global.AIShared.isOnDevice(provider) ? 'device' : 'cloud';
+  function providerNote(lvl, p) {
+    const where = S().isOnDevice(p) ? 'device' : 'cloud';
     const notes = {
       device: {
         auto: L('ai.reasoning.note.device.auto', 'On-device: picks Fast, Balanced or Thorough from how complex the query is.'),
@@ -1390,286 +408,873 @@
         thorough: L('ai.reasoning.note.cloud.thorough', 'Cloud: 2 requests, the second checks the filter against project values; reasoning models think longer. Costs the most.'),
       },
     };
-    return notes[where][level] || '';
+    return notes[where][lvl] || '';
   }
 
-  function updateReasoningNote() {
-    if (!modalEl) return;
-    const note = document.getElementById('ai-reasoning-note');
-    if (note) note.textContent = activeProvider ? providerNote(selectedLevel, activeProvider) : '';
-    modalEl.querySelectorAll('.ai-reasoning-btn').forEach(btn => {
-      const level = btn.getAttribute('data-level');
-      const base = L(`ai.reasoning.${level}Title`, btn.getAttribute('title') || '');
-      btn.title = activeProvider ? `${base}\n${providerNote(level, activeProvider)}` : base;
+  function modelName(p) {
+    if (!p) return '';
+    if (S().isOnDevice(p)) return 'Gemini Nano';
+    return (p.config && p.config.modelName) || p.displayName || p.id;
+  }
+
+  function renderPill() {
+    const state = !provider ? 'err' : providerAvail === 'available' ? 'ok' : providerAvail === 'unsupported' ? 'err' : 'warn';
+    const text = !provider
+      ? L('ai.search.noModel', 'No AI model')
+      : L('ai.search.pill', '{model} · {where}', {
+        model: modelName(provider),
+        where: S().isOnDevice(provider) ? L('ai.search.where.device', 'on device') : L('ai.search.where.cloud', 'cloud'),
+      });
+    el.pill.innerHTML = `<span class="ais-dot ${state}"></span><span>${esc(text)}</span><ui-icon name="chevron-down"></ui-icon>`;
+    el.pill.setAttribute('aria-label', L('ai.search.pillLabel', 'AI model: {model}. Open AI settings', { model: text }));
+  }
+
+  function renderNote() {
+    let html = '';
+    let kind = 'info';
+    const settingsBtn = `<button type="button" class="btn ais-sm" data-act="settings">${esc(L('ai.search.err.aiSettings', 'AI settings'))}</button>`;
+    if (!provider || providerAvail === 'unsupported') {
+      kind = 'err';
+      html = `<span>${esc(L('ai.search.setupNeeded', 'No AI model is ready. Choose one in AI settings to search.'))}</span>${settingsBtn}`;
+    } else if (providerAvail === 'downloadable' && S().isOnDevice(provider)) {
+      html = `<span>${esc(L('ai.info.nanoReady', 'Built-in Gemini Nano model is ready to download. Searching will download the model first (~22MB download, ~250MB unpacked).'))}</span>`;
+    } else if (providerAvail === 'downloadable') {
+      kind = 'err';
+      html = `<span>${esc(L('ai.search.needsKey', 'This cloud connection has no API key yet. Add it in AI settings.'))}</span>${settingsBtn}`;
+    } else if (providerAvail === 'downloading') {
+      html = `<span>${esc(L('ai.search.downloadingNote', 'The on-device model is downloading. A search waits for it to finish.'))}</span>`;
+    }
+    el.note.hidden = !html;
+    el.note.className = 'ais-note ' + kind;
+    el.note.innerHTML = html;
+  }
+
+  function usable() {
+    if (!provider || providerAvail === 'unsupported') return false;
+    return !(providerAvail === 'downloadable' && !S().isOnDevice(provider));
+  }
+
+  function updateSubmit() {
+    if (!el.submit) return;
+    el.submit.disabled = !el.input.value.trim() || !usable() || !!run;
+  }
+
+  function renderIdleDynamic() {
+    renderLevel();
+    renderPill();
+    renderNote();
+    renderTry();
+    updateSubmit();
+  }
+
+  async function refreshProvider() {
+    const reg = global.aiProviderRegistry;
+    try {
+      provider = reg ? await reg.getActive() : null;
+      providerAvail = provider ? await provider.getAvailability() : 'unsupported';
+    } catch (e) {
+      provider = null;
+      providerAvail = 'unsupported';
+    }
+    renderIdleDynamic();
+  }
+
+  // "Try" chips built from this project's real types, states, sprint and tags, so every
+  // example is something the search can actually match.
+  function examples() {
+    if (!hints) return [];
+    const types = (hints.byId.type && hints.byId.type.allowedValues) || [];
+    const states = (hints.byId.state && hints.byId.state.allowedValues) || [];
+    const en = !global.i18n || global.i18n.getLang() === 'en';
+    const plural = t => (en ? (/[^aeiou]y$/i.test(t) ? t.slice(0, -1) + 'ies' : /s$/i.test(t) ? t : t + 's').toLowerCase() : t);
+    const sprint = sprintName(0);
+    const doing = states.find(s => categoryOf(s) === 'inprogress');
+    const todo = states.find(s => categoryOf(s) === 'proposed');
+    const out = [];
+    if (types[0]) {
+      out.push(sprint
+        ? L('ai.search.ex.openInSprint', 'open {types} in {sprint}', { types: plural(types[0]), sprint })
+        : L('ai.search.ex.open', 'open {types}', { types: plural(types[0]) }));
+    }
+    const t2 = types.find(t => /task/i.test(t)) || types[1] || types[0];
+    if (t2) {
+      out.push(doing
+        ? L('ai.search.ex.myInState', 'my {types} in {state}', { types: plural(t2), state: doing })
+        : L('ai.search.ex.my', 'my {types}', { types: plural(t2) }));
+    }
+    const tag = hints.tags.find(t => /[a-z]{3}/i.test(t));
+    if (tag) out.push(L('ai.search.ex.tagChanged', '{tag} items changed this week', { tag }));
+    if (todo && hints.byId.assigned) out.push(L('ai.search.ex.unassigned', 'unassigned work in {state}', { state: todo }));
+    return out.slice(0, 4);
+  }
+
+  function renderTry() {
+    const list = examples();
+    el.tryWrap.hidden = !list.length;
+    el.tryChips.innerHTML = list.map(q => `<button type="button" class="ais-chip" data-q="${esc(q)}">${esc(q)}</button>`).join('');
+  }
+
+  function announce(text) {
+    if (!el.live) return;
+    el.live.textContent = '';
+    setTimeout(() => { el.live.textContent = text; }, 30);
+  }
+
+  function render(v) {
+    view = v;
+    for (const k of ['idle', 'running', 'result', 'error']) el[k].hidden = k !== v;
+    el.box.setAttribute('aria-busy', String(v === 'running'));
+    el.box.setAttribute('role', v === 'error' ? 'alertdialog' : 'dialog');
+    if (v === 'running') renderRunning();
+    else if (v === 'result') renderResult();
+    else if (v === 'error') renderError();
+  }
+
+  // ---- running ---------------------------------------------------------------------------------------
+
+  const STEP_TEXT = {
+    download: () => [L('ai.search.step.download', 'Downloading the on-device model'), L('ai.search.step.downloadDone', 'Downloaded the on-device model')],
+    fields: () => [L('ai.search.step.fields', 'Picking the fields the request is about'), L('ai.search.step.fieldsDone', 'Picked fields: {fields}')],
+    entities: () => [L('ai.search.step.entities', 'Matching names and dates'), L('ai.search.step.entitiesDone', 'Matched {list}')],
+    intent: () => [L('ai.search.step.intent', 'Restating the request'), L('ai.search.step.intentDone', 'Restated the request')],
+    build: () => [L('ai.search.step.build', 'Building the filter'), L('ai.search.step.buildDone', 'Built the filter')],
+    verify: () => [L('ai.search.step.verify', 'Double-checking the filter'), L('ai.search.step.verifyDone', 'Double-checked the filter')],
+    validate: () => [L('ai.search.step.validate', 'Checking values against the project'), L('ai.search.step.validateDone', 'Checked values against the project')],
+  };
+
+  function stepText(id) {
+    const [todo, done] = STEP_TEXT[id] ? STEP_TEXT[id]() : [id, id];
+    const state = job.state[id];
+    if (id === 'download' && state === 'now' && job.downloadPct != null) return `${todo} (${job.downloadPct}%)…`;
+    if (state === 'now') return `${todo}…`;
+    if (state !== 'done') return todo;
+    const d = job.details[id];
+    if (id === 'fields' && d && d.ids && d.ids.length) {
+      return fmt(done, { fields: d.ids.map(i => (hints && hints.byId[i] ? hints.byId[i].displayName : i)).join(', ') });
+    }
+    if (id === 'fields') return L('ai.search.step.fieldsNone', 'Picked the fields');
+    if (id === 'entities') {
+      const list = [];
+      for (const [k, v] of Object.entries((d && d.people) || {})) {
+        list.push(`“${k}” → ${v === '@me' ? (me() || L('ai.search.val.me', 'me')) : v}`);
+      }
+      for (const [k, v] of Object.entries((d && d.dates) || {})) {
+        const r = Lib().resolveDateRange(String(v), hints ? hints.today : today());
+        const f = hints && hints.byId[k] ? hints.byId[k].displayName : k;
+        list.push(`${f} → ${r ? rangeText(r) : v}`);
+      }
+      return list.length ? fmt(done, { list: list.join(', ') }) : L('ai.search.step.entitiesNone', 'No names or dates to match');
+    }
+    return done;
+  }
+
+  function levelLabel(l) {
+    return L(`ai.reasoning.${l}`, l.charAt(0).toUpperCase() + l.slice(1));
+  }
+
+  function metaText() {
+    const secs = Math.max(0, Math.round((Date.now() - job.startedAt) / 1000));
+    const mode = job.requestedLevel === 'auto' && job.level
+      ? `${levelLabel('auto')} (${levelLabel(job.level)})`
+      : levelLabel(job.requestedLevel);
+    return L('ai.search.meta', '{model} · {mode} · {seconds} s', {
+      model: job.onDevice ? L('ai.search.model.device', 'On-device model') : L('ai.search.model.cloud', 'Cloud model'),
+      mode, seconds: secs,
     });
   }
 
-  function hideProgress() {
-    progressContainer.style.display = 'none';
-    progressFill.style.width = '0%';
-    document.getElementById('ai-search-percent-text').textContent = '0%';
+  function stepsHtml() {
+    return job.steps.map(step => {
+      const st = job.state[step] || 'todo';
+      const ic = st === 'done' ? '<ui-icon name="check"></ui-icon>' : '';
+      return `<li class="${st}"><span class="ic" aria-hidden="true">${ic}</span><span>${esc(stepText(step))}</span></li>`;
+    }).join('');
   }
 
-  async function handleSubmit() {
-    const query = textInput.value.trim();
-    if (!query || !activeProvider) return;
-    const provider = activeProvider;
-    const S = global.AIShared;
+  function renderRunning() {
+    if (!job) return;
+    el.running.innerHTML = `
+      <div class="ais-query">${esc(job.query)}</div>
+      <ol class="ais-steps" aria-live="polite">${stepsHtml()}</ol>
+      <div class="ais-meta" id="ais-meta">${esc(metaText())}</div>
+      <div class="ais-foot">
+        ${kbd('Esc')}<span class="ais-hint">${esc(L('ai.search.escHint', 'minimizes — the search keeps running'))}</span>
+        <span class="ais-grow"></span>
+        <button type="button" class="btn ais-danger" data-act="stop">${esc(L('ai.search.stop', 'Stop'))}</button>
+        <button type="button" class="btn save" data-act="minimize" title="${esc(L('ai.search.minimizeTitle', 'Hide this dialog; the search continues in the background'))}">${esc(L('ai.search.minimize', 'Minimize'))}</button>
+      </div>`;
+  }
 
-    if (activeRun) activeRun.abort();
-    clearStatus();
+  function updateRunning() {
+    if (isOpen && view === 'running') {
+      const ol = el.running.querySelector('.ais-steps');
+      if (ol) ol.innerHTML = stepsHtml();
+      else renderRunning();
+    }
+    renderCard();
+  }
 
-    if (!(await S.confirmCloudUse(provider))) return;
+  function onStage(e) {
+    if (!job) return;
+    if (e.type === 'plan') {
+      job.level = e.level;
+      const pre = job.steps.filter(s => s === 'download');
+      job.steps = pre.concat(e.steps);
+    } else if (e.type === 'start') {
+      job.state[e.step] = 'now';
+      job.current = e.step;
+    } else if (e.type === 'done') {
+      job.state[e.step] = 'done';
+      if (e.detail) job.details[e.step] = e.detail;
+    }
+    updateRunning();
+  }
 
-    const run = S.startRun({ timeoutMs: S.timeoutFor(provider) });
-    activeRun = run;
-    lastSubmit = { query, applyDirectly };
-    const isCurrent = () => activeRun === run;
+  function stepPosition() {
+    if (!job) return { n: 0, total: 0 };
+    const idx = job.steps.findIndex(s => job.state[s] === 'now');
+    const done = job.steps.filter(s => job.state[s] === 'done').length;
+    return { n: idx >= 0 ? idx + 1 : Math.min(done + 1, job.steps.length), total: job.steps.length, done };
+  }
 
-    textInput.setAttribute('disabled', 'true');
-    submitBtn.setAttribute('disabled', 'true');
-    applyDirectBtn.setAttribute('disabled', 'true');
-    isSearchingActive = true;
-    currentResult = null;
-    setSearchingFooter(true);
-    if (isDialogVisible) cancelBtn.focus();
+  // ---- search ------------------------------------------------------------------------------------------
+
+  async function submit() {
+    const query = el.input.value.trim();
+    if (!query || !usable()) return;
+    await startSearch({ query });
+  }
+
+  async function startSearch({ query, refine }) {
+    const p = provider;
+    if (!p) return;
+    if (run) run.abort();
+    if (!(await S().confirmCloudUse(p))) return;
+
+    const r = S().startRun({ timeoutMs: S().RUN_CAP_MS });
+    run = r;
+    const isCurrent = () => run === r;
+    const onDevice = S().isOnDevice(p);
+    const resolved = level === 'auto' ? Lib().determineReasoningLevel(query) : level;
+    job = {
+      query, refine, onDevice, requestedLevel: level, level: resolved,
+      steps: Lib().planSteps(onDevice, resolved), state: {}, details: {}, current: null,
+      startedAt: Date.now(), error: null, outcome: null,
+    };
+    // The first step spins while the project's fields and values load, before any model call.
+    job.state[job.steps[0]] = 'now';
+    lastRequest = { query, refine };
+    result = null;
+    pending = null;
+    updateSubmit();
+    if (isOpen) {
+      render('running');
+      const min = el.running.querySelector('[data-act="minimize"]');
+      if (min) min.focus();
+    }
+    renderCard();
+    clearInterval(tickTimer);
+    tickTimer = setInterval(() => {
+      const m = isOpen && view === 'running' ? document.getElementById('ais-meta') : null;
+      if (m && job) m.textContent = metaText();
+    }, 1000);
 
     try {
-      const avail = await provider.getAvailability();
+      const avail = await p.getAvailability();
       if (avail === 'downloadable' || avail === 'downloading') {
-        downloadProgressActive = true;
-        showProgress(L('ai.status.downloadingModelFirst', "Downloading on-device AI model (first-time only)..."), 0);
-        await provider.ensureReady((progress) => {
-          if (isCurrent()) showProgress(L('ai.status.downloadingModel', "Downloading on-device AI model..."), progress);
-        });
-        downloadProgressActive = false;
-        S.throwIfAborted(run.signal);
+        job.steps.unshift('download');
+        job.state = { download: 'now' };
+        job.downloadPct = 0;
+        updateRunning();
+        await S().raceSignal(p.ensureReady(progress => {
+          if (!isCurrent()) return;
+          job.downloadPct = Math.round(progress * 100);
+          updateRunning();
+        }), r.signal);
+        job.state.download = 'done';
+        job.state[job.steps[1]] = 'now';
+        S().throwIfAborted(r.signal);
       }
-
-      showProgress(L('ai.status.generatingFilters', "Generating filters with AI..."), 0.0);
-
-      const result = await global.aiSearchService.search(query, {
-        provider,
-        reasoningLevel: selectedLevel,
-        signal: run.signal,
-        onProgress: (status, percent) => {
-          if (isCurrent() && !run.signal.aborted) showProgress(status, percent);
-        }
+      const res = await global.aiSearchService.search(query, {
+        provider: p, reasoningLevel: level, signal: r.signal, onStage,
+        refine: refine ? { ir: refine.ir } : undefined,
       });
-      // A stopped or superseded run never applies anything, even if a provider ignored the signal.
-      if (!isCurrent() || run.signal.aborted) throw S.abortError();
-      finishRun(run);
-
-      hideProgress();
-
-      if (isDialogVisible) {
-        close();
-
-        // Clear quick search input field when AI search successfully finishes and applies filters
-        const searchInput = document.getElementById('search');
-        if (searchInput) {
-          searchInput.value = '';
-          const clearBtn = document.getElementById('search-clear');
-          if (clearBtn) clearBtn.style.display = 'none';
-        }
-
-        showWarnings(result);
-        if (applyDirectly) {
-          if (window.filterManager) {
-            window.filterManager.setIR(result.ir);
-          }
-        } else if (global.FilterBuilderModal) {
-          localStorage.removeItem('fbDraftFilter');
-          global.FilterBuilderModal.open(result.ir, (newIR) => {
-            if (window.filterManager) {
-              window.filterManager.setIR(newIR);
-            }
-          });
+      if (!isCurrent() || r.signal.aborted) throw S().abortError();
+      finishRun(r);
+      job.outcome = 'done';
+      const res2 = { query, ir: res.ir, warnings: res.warnings || [], dismissed: new Set(), level: res.level, count: null, counting: true };
+      if (isOpen) {
+        if (el.review.checked) {
+          result = res2;
+          render('result');
+          announce(L('ai.search.readyAnnounce', 'Results ready. Review the conditions before applying.'));
+          recount();
+        } else {
+          applyResult(res2);
         }
       } else {
-        // Dialog is hidden, show background success card
-        currentResult = result;
-        if (backgroundStatusEl) {
-          const n = warningMessages(result.warnings).length;
-          backgroundStatusText.textContent = n
-            ? L('ai.bg.completedWithWarnings', `AI Search finished with ${n} warning(s).`, { count: n })
-            : L('ai.bg.completed', "AI Search completed successfully!");
-          backgroundPercentText.textContent = "100%";
-          backgroundProgressFill.style.width = "100%";
-          setCardButtons('done');
-          backgroundStatusEl.style.display = 'flex';
-        }
+        pending = res2;
+        renderCard();
+        countIR(res2.ir).then(c => { res2.count = c; res2.counting = false; renderCard(); })
+          .catch(() => { res2.counting = false; renderCard(); });
       }
     } catch (e) {
       if (!isCurrent()) return;
-      const timedOut = run.timedOut;
-      finishRun(run);
-      downloadProgressActive = false;
-      hideProgress();
-
-      if (S.isAbortError(e) && !timedOut) {
-        // Stopped by the user: back to an editable dialog, card gone, nothing applied.
-        backgroundStatusEl.style.display = 'none';
-        if (isDialogVisible) {
-          textInput.removeAttribute('disabled');
-          handleTextInput();
-        }
+      const capped = r.timedOut;
+      // A call that timed out leaves its parallel siblings running; stop them.
+      if (!r.signal.aborted) r.abort();
+      finishRun(r);
+      if (S().isAbortError(e) && !capped && e.name !== 'AICallTimeoutError') {
+        // Stopped by the user: back to an editable request, nothing applied.
+        job.outcome = 'stopped';
+        renderCard();
+        if (isOpen) backToIdle(job.query);
         return;
       }
+      job.outcome = 'error';
+      job.error = classify(e, capped);
+      if (isOpen) {
+        render('error');
+        announce(job.error.title);
+      }
+      renderCard();
+    }
+  }
 
-      let message;
-      if (timedOut) {
-        message = L('ai.search.timeout', 'The AI did not answer in time.');
-      } else if (e && e.name === 'AISearchNoFilterError') {
-        message = [e.message, ...warningMessages(e.warnings)].join('\n');
+  function finishRun(r) {
+    r.dispose();
+    if (run === r) run = null;
+    clearInterval(tickTimer);
+    updateSubmit();
+  }
+
+  function stopSearch() {
+    if (run) run.abort();
+  }
+
+  function retry() {
+    if (!lastRequest) return;
+    if (!isOpen) open();
+    startSearch(lastRequest);
+  }
+
+  function backToIdle(query) {
+    if (!isOpen) return;
+    render('idle');
+    if (query != null) el.input.value = query;
+    updateSubmit();
+    el.input.focus();
+  }
+
+  // ---- errors --------------------------------------------------------------------------------------------
+
+  const STEP_DURING = {
+    fields: () => L('ai.search.during.fields', 'picking fields'),
+    entities: () => L('ai.search.during.entities', 'matching names and dates'),
+    tags: () => L('ai.search.during.tags', 'matching tags'),
+    people: () => L('ai.search.during.people', 'matching names'),
+    dates: () => L('ai.search.during.dates', 'matching dates'),
+    intent: () => L('ai.search.during.intent', 'restating the request'),
+    build: () => L('ai.search.during.build', 'building the filter'),
+    verify: () => L('ai.search.during.verify', 'double-checking the filter'),
+  };
+
+  function classify(e, capped) {
+    const raw = (e && (e.stack || e.message)) ? String(e.message || e) : String(e);
+    const onDevice = job ? job.onDevice : false;
+    const timeoutActions = ['settings', 'fast', 'retry'];
+    const slowBody = onDevice
+      ? L('ai.search.err.timeoutDevice', 'It may still be loading. Try again, pick Fast mode, or use a cloud model in AI settings.')
+      : L('ai.search.err.timeoutCloud', 'The provider may be busy. Try again, pick Fast mode, or choose another model in AI settings.');
+    if (e && e.name === 'AICallTimeoutError') {
+      const what = (STEP_DURING[e.part] || STEP_DURING[e.step] || STEP_DURING.build)();
+      // Step numbers count the download step too when one was shown.
+      const offset = job && job.steps[0] === 'download' ? 1 : 0;
+      return {
+        kind: 'timeout', icon: 'clock',
+        title: L('ai.search.err.callTimeout', 'The model didn’t answer while {step} (step {n} of {total}).', { step: what, n: e.index + offset, total: e.total + offset }),
+        body: slowBody,
+        details: L('ai.search.err.callTimeoutDetails', 'No answer within {seconds} s for one model call.', { seconds: Math.round(e.ms / 1000) }),
+        actions: timeoutActions,
+      };
+    }
+    if (capped) {
+      return {
+        kind: 'timeout', icon: 'clock',
+        title: L('ai.search.err.runCap', 'The search ran for {minutes} minutes and was stopped.', { minutes: Math.round(S().RUN_CAP_MS / 60000) }),
+        body: slowBody, details: raw, actions: timeoutActions,
+      };
+    }
+    if (e && e.name === 'AISearchNoFilterError') {
+      return {
+        kind: 'nofilter', icon: 'alert-circle',
+        title: L('ai.search.err.noFilter', 'Nothing in this request matches the project'),
+        body: L('ai.search.err.noFilterBody', 'None of the conditions fit this project’s fields and values. Rephrase the request or check what was left out.'),
+        list: (e.warnings || []).map(w => warningText(w)),
+        actions: ['rephrase', 'thorough', 'retry'],
+      };
+    }
+    if (e && (e.name === 'AIUnavailableError' || !provider)) {
+      return {
+        kind: 'unavailable', icon: 'alert-circle',
+        title: L('ai.search.err.unavailable', 'No AI model is ready'),
+        body: L('ai.search.setupNeeded', 'No AI model is ready. Choose one in AI settings to search.'),
+        details: raw, actions: ['settings', 'retry'],
+      };
+    }
+    if (e && (e.name === 'SyntaxError' || /json|parse|unexpected token|unterminated/i.test(raw))) {
+      return {
+        kind: 'parse', icon: 'alert-circle',
+        title: L('ai.search.err.parse', 'Couldn’t turn this into filters'),
+        body: L('ai.search.err.parseBody', 'The AI answer wasn’t a valid filter. Try again, rephrase, or switch to Thorough mode.'),
+        details: raw, actions: ['rephrase', 'thorough', 'retry'],
+      };
+    }
+    return {
+      kind: 'generic', icon: 'alert-circle',
+      title: L('ai.search.err.generic', 'The search failed'),
+      body: L('ai.search.err.genericBody', 'Something went wrong while talking to the AI model. Try again; if it keeps failing, check AI settings.'),
+      details: raw, actions: ['settings', 'retry'],
+    };
+  }
+
+  const ACTION_LABEL = {
+    settings: () => L('ai.search.err.aiSettings', 'AI settings'),
+    fast: () => L('ai.search.err.useFast', 'Use Fast'),
+    thorough: () => L('ai.search.err.useThorough', 'Use Thorough'),
+    rephrase: () => L('ai.search.err.rephrase', 'Rephrase'),
+    retry: () => L('ai.search.tryAgain', 'Try again'),
+  };
+
+  function renderError() {
+    const err = job && job.error;
+    if (!err) return;
+    const list = err.list && err.list.length ? `<ul class="ais-err-list">${err.list.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : '';
+    const det = err.details ? `<details class="ais-det"><summary>${esc(L('ai.search.err.details', 'Technical details'))}</summary><code>${esc(err.details)}</code></details>` : '';
+    el.error.innerHTML = `
+      <div class="ais-query">${esc(job.query)}</div>
+      <div class="ais-err" role="alert">
+        <ui-icon name="${err.icon}" class="ais-err-ic"></ui-icon>
+        <div><b>${esc(err.title)}</b><span>${esc(err.body)}</span>${list}${det}</div>
+      </div>
+      <div class="ais-foot">
+        <span class="ais-grow"></span>
+        ${err.actions.map(a => `<button type="button" class="btn${a === 'retry' ? ' save' : ''}" data-act="${a}">${esc(ACTION_LABEL[a]())}</button>`).join('')}
+      </div>`;
+    const primary = el.error.querySelector('.btn.save');
+    if (primary) setTimeout(() => primary.focus(), 0);
+  }
+
+  // ---- result ----------------------------------------------------------------------------------------------
+
+  function warningText(w) {
+    if (!w || typeof w !== 'object') return String(w);
+    let field = hints && hints.byId[w.field] ? hints.byId[w.field].displayName : w.field;
+    // Mid-sentence in the message; German keeps nouns capitalised.
+    if (field && !/^de/i.test(document.documentElement.lang || '')) field = String(field).toLowerCase();
+    if (w.code === 'unknownValue' || w.code === 'unmatched') {
+      const base = L('ai.search.warn.noValue', 'This project has no “{value}” {field}.', { value: w.value, field: field || '' });
+      return w.suggestion ? `${base} ${L('ai.search.warn.didYouMean', 'Did you mean {suggestion}?', { suggestion: w.suggestion })}` : `${base} ${L('ai.search.warn.leftOut', 'It was left out.')}`;
+    }
+    if (w.code === 'unknownField') return L('ai.search.warn.unknownField', '“{field}” isn’t a field in this project, so it was skipped.', { field: w.field });
+    return w.message || String(w.value || '');
+  }
+
+  function openWarnings(r) {
+    return (r.warnings || []).map((w, i) => ({ w, i })).filter(x => !r.dismissed.has(x.i));
+  }
+
+  function renderResult() {
+    const r = result;
+    if (!r) return;
+    const warns = openWarnings(r).map(({ w, i }) => {
+      const sug = w && w.suggestion;
+      const fix = sug ? `<button type="button" class="btn ais-sm save" data-act="fix" data-w="${i}">${esc(L('ai.search.warn.use', 'Use {value}', { value: sug }))}</button>` : '';
+      return `<div class="ais-warn" role="alert"><ui-icon name="alert-triangle" class="ais-warn-ic"></ui-icon><span class="t">${esc(warningText(w))}</span>${fix}<button type="button" class="btn ais-sm ais-ghost" data-act="dismiss" data-w="${i}">${esc(L('ai.search.warn.remove', 'Remove'))}</button></div>`;
+    }).join('');
+    const any = hasConditions(r.ir);
+    let count;
+    if (!any) count = esc(L('ai.search.noConditions', 'No conditions left. Refine the search or open the filter builder.'));
+    else if (r.counting) count = esc(L('ai.search.counting', 'Counting matching items…'));
+    else if (r.count) count = L('ai.search.matches', 'Matches {items}', { items: `<b>${esc(itemsText(r.count))}</b>` });
+    else count = esc(L('ai.search.countUnavailable', 'The number of matching items shows after applying.'));
+    el.result.innerHTML = `
+      <div class="ais-query"><span>${esc(r.query)}</span><button type="button" class="ais-link" data-act="edit">${esc(L('ai.search.edit', 'Edit'))}</button></div>
+      <span class="ais-lbl">${esc(L('ai.search.understood', 'Understood as'))}</span>
+      <div class="ais-conds">${any ? condsHtml(r.ir, true, false) : ''}</div>
+      ${warns}
+      <div class="ais-count" aria-live="polite">${count}</div>
+      <div class="ais-refine">
+        <input type="text" id="ais-refine" maxlength="400" placeholder="${esc(L('ai.search.refinePlaceholder', 'Refine… e.g. “only high priority”'))}" aria-label="${esc(L('ai.search.refineLabel', 'Refine the search'))}">
+        <button type="button" class="btn" data-act="refine">${esc(L('ai.search.refine', 'Refine'))}</button>
+      </div>
+      <div class="ais-foot">
+        <button type="button" class="ais-link" data-act="builder">${esc(L('ai.search.openBuilder', 'Open in filter builder'))}</button>
+        <span class="ais-grow"></span>
+        <button type="button" class="btn" data-act="close">${esc(L('common.cancel', 'Cancel'))}</button>
+        <button type="button" class="btn save" data-act="apply"${any ? '' : ' disabled'}>${esc(L('ai.search.apply', 'Apply filters'))}</button>
+      </div>`;
+    const ref = el.result.querySelector('#ais-refine');
+    ref.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); refine(); } });
+  }
+
+  async function recount() {
+    const r = result;
+    if (!r) return;
+    const my = ++countToken;
+    r.counting = true;
+    r.count = null;
+    if (view === 'result') updateCount();
+    try {
+      const c = await countIR(r.ir);
+      if (my !== countToken) return;
+      r.count = c;
+    } catch (e) {
+      if (my !== countToken) return;
+      console.warn('AI search: count failed', e);
+      r.count = null;
+    }
+    r.counting = false;
+    if (view === 'result' && result === r) updateCount();
+  }
+
+  function updateCount() {
+    const r = result;
+    const node = el.result.querySelector('.ais-count');
+    if (!node || !r) return;
+    if (!hasConditions(r.ir)) node.textContent = L('ai.search.noConditions', 'No conditions left. Refine the search or open the filter builder.');
+    else if (r.counting) node.textContent = L('ai.search.counting', 'Counting matching items…');
+    else if (r.count) node.innerHTML = L('ai.search.matches', 'Matches {items}', { items: `<b>${esc(itemsText(r.count))}</b>` });
+    else node.textContent = L('ai.search.countUnavailable', 'The number of matching items shows after applying.');
+  }
+
+  // "Use X": put the suggested value in, on every card, next to the conditions the model kept.
+  function fixWarning(i) {
+    const r = result;
+    const w = r && r.warnings[i];
+    if (!w || !w.suggestion) return;
+    const ir = JSON.parse(JSON.stringify(r.ir));
+    if (!ir.where || !Array.isArray(ir.where.rules)) ir.where = { kind: 'group', logic: 'OR', rules: [] };
+    let cards = ir.where.rules.filter(c => c && Array.isArray(c.rules));
+    if (!cards.length) {
+      cards = [{ id: Math.random().toString(36).slice(2, 9), kind: 'group', logic: 'AND', rules: [] }];
+      ir.where.rules = cards;
+    }
+    for (const card of cards) {
+      const same = card.rules.find(c => c && c.field === w.field && (c.op === '=' || c.op === 'IN'));
+      if (same) {
+        const vals = Array.isArray(same.value) ? same.value : [same.value];
+        if (!vals.includes(w.suggestion)) { same.op = 'IN'; same.value = vals.concat([w.suggestion]); }
       } else {
-        message = L('ai.searchFailed', "Search failed: " + e.message, { error: e.message });
-      }
-
-      if (isDialogVisible) {
-        textInput.removeAttribute('disabled');
-        handleTextInput();
-        if (timedOut) showTimeoutError();
-        else showError(message);
-      } else if (backgroundStatusEl) {
-        backgroundStatusText.textContent = timedOut ? message : L('ai.bg.failed', "AI Search failed: " + message, { error: message });
-        backgroundPercentText.textContent = L('ai.bg.error', "Error");
-        backgroundProgressFill.style.width = "0%";
-        setCardButtons('failed');
-        backgroundStatusEl.style.display = 'flex';
+        card.rules.push({ id: Math.random().toString(36).slice(2, 9), kind: 'condition', field: w.field, op: '=', value: w.suggestion });
       }
     }
+    r.ir = ir;
+    r.dismissed.add(i);
+    renderResult();
+    recount();
   }
 
-  function finishRun(run) {
-    run.dispose();
-    if (activeRun === run) activeRun = null;
-    isSearchingActive = false;
-    setSearchingFooter(false);
+  function dismissWarning(i) {
+    if (!result) return;
+    result.dismissed.add(i);
+    renderResult();
+    const next = el.result.querySelector('[data-act="fix"], [data-act="dismiss"]') || el.result.querySelector('[data-act="apply"]');
+    if (next) next.focus();
   }
 
-  function open(initialQuery) {
+  function refine() {
+    const input = el.result.querySelector('#ais-refine');
+    const text = input ? input.value.trim() : '';
+    if (!text || !result || !usable()) return;
+    startSearch({ query: `${result.query}; ${text}`, refine: { ir: result.ir } });
+  }
+
+  function clearQuickSearch() {
+    const search = document.getElementById('search');
+    if (search) search.value = '';
+    const clr = document.getElementById('search-clear');
+    if (clr) clr.style.display = 'none';
+  }
+
+  function applyResult(r) {
+    if (!r || !hasConditions(r.ir) || !global.filterManager) return;
+    clearQuickSearch();
+    if (isOpen) close();
+    Strip.apply(r);
+  }
+
+  function openBuilder(r) {
+    if (!r || !global.FilterBuilderModal) return;
+    close();
+    localStorage.removeItem('fbDraftFilter');
+    global.FilterBuilderModal.open(r.ir, newIR => {
+      if (!global.filterManager) return;
+      clearQuickSearch();
+      if (Strip.sig(newIR) === Strip.sig(r.ir)) Strip.apply({ ...r, ir: newIR });
+      else global.filterManager.setIR(newIR);
+    });
+  }
+
+  // ---- background card ----------------------------------------------------------------------------------
+
+  let card = null;
+  let cardDismissed = false;
+
+  function initCard() {
+    if (card) return;
+    card = document.createElement('div');
+    card.id = 'ai-background-status';
+    card.className = 'ais-card';
+    card.setAttribute('role', 'status');
+    card.hidden = true;
+    document.body.appendChild(card);
+    card.addEventListener('click', e => {
+      const b = e.target.closest('[data-card]');
+      if (!b) return;
+      const act = b.dataset.card;
+      if (act === 'stop') stopSearch();
+      else if (act === 'open') open();
+      else if (act === 'dismiss') { cardDismissed = true; if (job && job.outcome === 'done') pending = null; renderCard(); }
+      else if (act === 'review') reviewPending();
+      else if (act === 'apply') { const r = pending; pending = null; renderCard(); applyResult(r); }
+      else if (act === 'retry') { cardDismissed = true; renderCard(); retry(); }
+    });
+  }
+
+  function renderCard() {
+    initCard();
+    const show = !isOpen && job && !cardDismissed && (run || (job.outcome === 'done' && pending) || job.outcome === 'error');
+    card.hidden = !show;
+    if (!show) return;
+    const spark = '<ui-icon name="sparkles" class="ais-spark"></ui-icon>';
+    const q = `“${esc(job.query)}”`;
+    if (run) {
+      const pos = stepPosition();
+      card.innerHTML = `
+        <div class="top">${spark}<span>${esc(L('ai.bg.step', 'AI search · step {n} of {total}', { n: pos.n, total: pos.total }))}</span></div>
+        <div class="q">${q}</div>
+        <progress class="ais-track" max="${pos.total}" value="${pos.done}" aria-label="${esc(L('ai.bg.progress', 'Search progress'))}"></progress>
+        <div class="acts"><button type="button" class="btn ais-danger" data-card="stop">${esc(L('ai.search.stop', 'Stop'))}</button><button type="button" class="btn" data-card="open">${esc(L('ai.bg.open', 'Open'))}</button></div>`;
+      return;
+    }
+    if (job.outcome === 'done' && pending) {
+      const n = openWarnings(pending).length;
+      const bits = [];
+      if (pending.count) bits.push(esc(itemsText(pending.count)));
+      if (n) bits.push(`<span class="w">${esc(n === 1 ? L('ai.bg.oneCheck', '1 thing to check') : L('ai.bg.checks', '{n} things to check', { n }))}</span>`);
+      card.innerHTML = `
+        <div class="top"><ui-icon name="check" class="ok"></ui-icon><span>${esc(L('ai.bg.ready', 'Results ready'))}</span>
+          <button type="button" class="ais-x" data-card="dismiss" aria-label="${esc(L('ai.bg.dismiss', 'Dismiss'))}"><ui-icon name="x"></ui-icon></button></div>
+        <div class="q">${q}</div>
+        ${bits.length ? `<div class="q">${bits.join(' · ')}</div>` : ''}
+        <div class="acts"><button type="button" class="btn" data-card="review">${esc(L('ai.bg.review', 'Review'))}</button><button type="button" class="btn save" data-card="apply"${hasConditions(pending.ir) ? '' : ' disabled'}>${esc(L('ai.bg.apply', 'Apply'))}</button></div>`;
+      return;
+    }
+    const err = job.error || { title: '' };
+    card.innerHTML = `
+      <div class="top"><ui-icon name="alert-circle" class="err"></ui-icon><span>${esc(L('ai.bg.failedTitle', 'AI search failed'))}</span></div>
+      <div class="q">${q} · ${esc(err.title)}</div>
+      <div class="acts"><button type="button" class="btn" data-card="dismiss">${esc(L('ai.bg.dismiss', 'Dismiss'))}</button><button type="button" class="btn save" data-card="retry">${esc(L('ai.search.tryAgain', 'Try again'))}</button></div>`;
+  }
+
+  function reviewPending() {
+    const r = pending;
+    if (!r) return;
+    pending = null;
+    open();
+    result = r;
+    render('result');
+    if (!r.count && !r.counting) recount();
+  }
+
+  // ---- applied strip ---------------------------------------------------------------------------------------
+
+  // Shown above the results while the active filters are exactly what an AI search applied.
+  // Any other filter change (chips, builder, saved filter, project switch) hides it.
+  const Strip = (() => {
+    let node = null;
+    let state = null;       // { query, ir, count, sig }
+    let applying = false;
+    let subscribed = false;
+    let token = 0;
+
+    const sig = ir => JSON.stringify(Lib().compactIR(ir));
+
+    function ensure() {
+      if (node) return;
+      node = document.createElement('div');
+      node.id = 'ai-strip';
+      node.className = 'ais-strip';
+      node.setAttribute('role', 'region');
+      node.hidden = true;
+      const main = document.getElementById('main');
+      if (main && main.parentNode) main.parentNode.insertBefore(node, main);
+      else document.body.appendChild(node);
+      node.addEventListener('click', e => {
+        const rm = e.target.closest('[data-rm]');
+        if (rm && state) {
+          const [ci, ri] = rm.dataset.rm.split(':').map(Number);
+          const ir = withoutCondition(state.ir, ci, ri);
+          if (!hasConditions(ir)) { clear(); return; }
+          set(ir);
+          const next = node.querySelector('[data-rm]') || node.querySelector('[data-strip="refine"]');
+          if (next) next.focus();
+          return;
+        }
+        const b = e.target.closest('[data-strip]');
+        if (!b || !state) return;
+        if (b.dataset.strip === 'clear') clear();
+        else if (b.dataset.strip === 'refine') reopen();
+      });
+    }
+
+    function subscribe() {
+      if (subscribed || !global.filterManager) return;
+      subscribed = true;
+      global.filterManager.onChange(ir => {
+        if (applying || !state) return;
+        if (sig(ir) !== state.sig) hide();
+      });
+    }
+
+    function set(ir) {
+      state.ir = ir;
+      state.count = null;
+      applying = true;
+      try { global.filterManager.setIR(ir); } finally { applying = false; }
+      state.sig = sig(global.filterManager.getIR());
+      renderStrip();
+      refreshCount();
+    }
+
+    function apply(r) {
+      ensure();
+      subscribe();
+      state = { query: r.query, ir: r.ir, count: r.count || null, warnings: r.warnings, dismissed: r.dismissed, level: r.level };
+      set(r.ir);
+      if (r.count) { state.count = r.count; renderStrip(); }
+    }
+
+    async function refreshCount() {
+      const my = ++token;
+      try {
+        const c = await countIR(state.ir);
+        if (my !== token || !state) return;
+        state.count = c;
+        renderStrip();
+      } catch (e) {
+        console.warn('AI search strip: count failed', e);
+      }
+    }
+
+    function hide() {
+      state = null;
+      token++;
+      if (node) { node.hidden = true; node.innerHTML = ''; }
+    }
+
+    function clear() {
+      hide();
+      if (global.filterManager) global.filterManager.setIR(null);
+    }
+
+    function reopen() {
+      const s = state;
+      open();
+      result = { query: s.query, ir: s.ir, warnings: s.warnings || [], dismissed: s.dismissed || new Set(), level: s.level, count: s.count, counting: false };
+      job = job || { query: s.query };
+      render('result');
+      // After LayerManager's own first-field focus.
+      setTimeout(() => { const input = el.result.querySelector('#ais-refine'); if (input) input.focus(); }, 40);
+    }
+
+    function renderStrip() {
+      if (!node) return;
+      if (!state) { node.hidden = true; return; }
+      node.hidden = false;
+      node.setAttribute('aria-label', L('ai.strip.label', 'Filters from AI search'));
+      node.innerHTML = `
+        <ui-icon name="sparkles" class="ais-spark"></ui-icon>
+        <span class="q">“${esc(state.query)}”</span>
+        ${condsHtml(state.ir, true, true)}
+        <span class="n" aria-live="polite">${esc(itemsText(state.count))}</span>
+        <button type="button" class="btn ais-sm" data-strip="refine">${esc(L('ai.strip.refine', 'Refine'))}</button>
+        <button type="button" class="btn ais-sm" data-strip="clear">${esc(L('ai.strip.clear', 'Clear'))}</button>`;
+    }
+
+    return { apply, render: renderStrip, hide, clear, sig, get state() { return state; } };
+  })();
+
+  // ---- open / close ------------------------------------------------------------------------------------------
+
+  async function open(initialQuery) {
     initDOM();
-    isDialogVisible = true;
-    modalEl.style.display = 'flex';
-    
-    // Hide background floating card when reopening
-    backgroundStatusEl.style.display = 'none';
-    
-    // Pre-fill query or keep existing text
-    if (initialQuery !== undefined && initialQuery !== '') {
-      textInput.value = initialQuery;
-    } else if (textInput.value) {
-      // Keep whatever text is already written
-    } else {
-      textInput.value = '';
-    }
-    
-    document.getElementById('ai-char-count').textContent = textInput.value.length;
-    textInput.removeAttribute('disabled');
-    submitBtn.setAttribute('disabled', 'true');
-    clearStatus();
-    if (!isSearchingActive) hideProgress();
+    initCard();
+    const wasOpen = isOpen;
+    isOpen = true;
+    cardDismissed = false;
+    overlay.hidden = false;
+    if (!wasOpen && global.LayerManager) global.LayerManager.open(overlay);
+    renderCard();
 
-    // If search is currently active, sync the progress display
-    if (isSearchingActive) {
-      textInput.setAttribute('disabled', 'true');
-      setSearchingFooter(true);
-      showProgress(progressStatus.textContent || L('ai.processing', "Processing..."), parseFloat(progressFill.style.width) / 100);
+    if (run && job) {
+      render('running');
+    } else if (pending) {
+      reviewPending();
+    } else if (!wasOpen) {
+      render('idle');
+    }
+    if (view === 'idle') {
+      if (initialQuery) el.input.value = initialQuery;
+      el.review.checked = reviewPref();
+      setTimeout(() => el.input.focus(), 30);
     }
 
-    if (window.LayerManager) {
-      window.LayerManager.open(modalEl);
+    renderIdleDynamic();
+    refreshProvider();
+    const h = await loadHints();
+    hints = h;
+    if (isOpen) {
+      renderTry();
+      if (view === 'result') {
+        // Re-rendered so chips use the project's field labels; keep the caret where it was.
+        const had = el.result.contains(document.activeElement) ? document.activeElement.id : '';
+        renderResult();
+        const back = had && document.getElementById(had);
+        if (back) back.focus();
+      } else if (view === 'running') {
+        updateRunning();
+      }
     }
-
-    updateAvailabilityUI();
-    
-    setTimeout(() => textInput.focus(), 50);
   }
 
   function close() {
-    if (!modalEl) return;
-    modalEl.style.display = 'none';
-    isDialogVisible = false;
-    
-    // Make sure to close the logic-tooltip popover if active
-    const globalTooltip = document.getElementById('fb-global-logic-tooltip');
-    if (globalTooltip && window.LayerManager) {
-      globalTooltip.style.display = 'none';
-      window.LayerManager.close(globalTooltip);
-    }
-
-    if (window.LayerManager) {
-      window.LayerManager.close(modalEl);
-    }
-    
-    // Show background floating status if search is running active
-    if (isSearchingActive && backgroundStatusEl) {
-      backgroundStatusEl.style.display = 'flex';
-    }
+    if (!overlay || !isOpen) return;
+    isOpen = false;
+    overlay.hidden = true;
+    if (global.LayerManager) global.LayerManager.close(overlay);
+    // A shown result that wasn't applied is dropped; a running search goes on in the card.
+    if (view === 'result') result = null;
+    if (view === 'error' && job) job.outcome = 'closed';
+    if (!run) view = 'idle';
+    renderCard();
   }
 
-  function hasPendingResult() {
-    return currentResult !== null;
+  function toggle() {
+    if (isOpen) close();
+    else open();
   }
 
-  function getPendingResult() {
-    return currentResult ? currentResult.ir : null;
-  }
+  // ---- API used by the toolbar button and the filter builder -----------------------------------------------
 
-  function clearPendingResult() {
-    currentResult = null;
-    if (backgroundStatusEl) {
-      backgroundStatusEl.style.display = 'none';
-    }
-  }
+  function hasPendingResult() { return pending !== null; }
+  function getPendingResult() { return pending ? pending.ir : null; }
+  function clearPendingResult() { pending = null; if (card) renderCard(); }
+  function applyPendingResult() { if (pending) reviewPending(); }
 
-  async function applyPendingResult() {
-    if (currentResult) {
-      const draftStr = localStorage.getItem('fbDraftFilter');
-      let hasDraft = false;
-      if (draftStr) {
-        try {
-          const draft = JSON.parse(draftStr);
-          if (draft && draft.where && draft.where.rules && draft.where.rules.length > 0) {
-            if (draft.where.rules.some(r => r.rules && r.rules.length > 0)) {
-              hasDraft = true;
-            }
-          }
-        } catch (e) {}
-      }
-
-      if (hasDraft && window.customConfirm) {
-        const confirm = await window.customConfirm(
-          L('ai.confirm.overwriteDraft', "You have unsaved draft filters. Overwrite them with the AI search results?"),
-          L('ai.confirm.overwriteDraftTitle', "Overwrite Draft")
-        );
-        if (!confirm) return;
-      }
-
-      const result = currentResult;
-      const ir = result.ir;
-      clearPendingResult();
-      showWarnings(result);
-      localStorage.removeItem('fbDraftFilter');
-      if (global.FilterBuilderModal) {
-        global.FilterBuilderModal.open(ir, (newIR) => {
-          if (window.filterManager) {
-            window.filterManager.setIR(newIR);
-          }
-        });
-      }
-    }
-  }
-
-  // Export Dialog UI
   global.AISearchDialog = {
-    open,
-    close,
-    hasPendingResult,
-    getPendingResult,
-    clearPendingResult,
-    applyPendingResult
+    open, close, toggle,
+    hasPendingResult, getPendingResult, clearPendingResult, applyPendingResult,
   };
-
 })(typeof globalThis !== 'undefined' ? globalThis : window);

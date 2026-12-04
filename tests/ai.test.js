@@ -239,9 +239,20 @@ function makeStubProvider(id, answers = {}) {
   const calls = [];
   const answer = (system, user, schema, opts) => {
     calls.push({ system, user, schema, opts, signal: opts && opts.signal });
+    const delay = typeof answers.delay === "function" ? answers.delay(calls.length - 1, system) : answers.delay;
+    if (delay > 0) {
+      const s = opts && opts.signal;
+      return new Promise((resolve, reject) => {
+        const t = setTimeout(() => resolve(answer2(system)), delay);
+        if (s) s.addEventListener("abort", () => { clearTimeout(t); reject(Object.assign(new Error("Aborted"), { name: "AbortError" })); });
+      });
+    }
+    return answer2(system);
+  };
+  const answer2 = (system) => {
     if (answers.hang) {
       return new Promise((resolve, reject) => {
-        const s = opts && opts.signal;
+        const s = calls[calls.length - 1].signal;
         if (s) s.addEventListener("abort", () => reject(Object.assign(new Error("Aborted"), { name: "AbortError" })));
       });
     }
@@ -278,7 +289,7 @@ async function withFields(fields, fn) {
   try { return await fn(); } finally { global.window.api.getFilterFields = prev; }
 }
 
-test("AISearchService.search: on-device pipelines pass structured output and the run signal to every call", async () => {
+test("AISearchService.search: on-device pipelines pass structured output and a child of the run signal to every call", async () => {
   const service = global.aiSearchService;
   await withFields(FIELDS, async () => {
     for (const level of ["fast", "balanced", "thorough"]) {
@@ -288,7 +299,7 @@ test("AISearchService.search: on-device pipelines pass structured output and the
       assert.ok(r.ir.where.rules[0].rules.length > 0, level);
       assert.ok(p.calls.length >= 1, level);
       for (const c of p.calls) {
-        assert.strictEqual(c.signal, ac.signal, `${level}: every call gets the run signal`);
+        assert.ok(c.signal && c.signal !== ac.signal && !c.signal.aborted, `${level}: every call gets its own child signal`);
         assert.ok(!/\$\{\w+\}/.test(c.system) && !/\$\{\w+\}/.test(c.user), `${level}: no unfilled placeholder`);
         assert.ok(c.user.includes('"my bugs from last week"'), `${level}: query is in the user message`);
         assert.ok(!/watermark/.test(c.system), `${level}: noise fields are not sent`);
@@ -345,7 +356,8 @@ test("AISearchService.search: an abort stops every stage and nothing is returned
       await new Promise(r => setTimeout(r, 10));
       run.abort();
       await assert.rejects(pending, e => e.name === "AbortError");
-      assert.ok(p.calls.length >= 1 && p.calls.every(c => c.signal === run.signal && c.signal.aborted), id);
+      // Each call runs on its own child signal of the run; Stop aborts every one of them.
+      assert.ok(p.calls.length >= 1 && p.calls.every(c => c.signal && c.signal.aborted), id);
       run.dispose();
     }
     const run = global.AIShared.startRun({ timeoutMs: 20 });
@@ -354,6 +366,103 @@ test("AISearchService.search: an abort stops every stage and nothing is returned
     assert.strictEqual(run.timedOut, true);
     run.dispose();
   });
+});
+
+// Per-call limits shrunk to milliseconds: first on-device call 80, later on-device calls 40, cloud 40.
+async function withCallTimeouts(fn) {
+  const S = global.AIShared, prev = S.callTimeoutFor;
+  S.callTimeoutFor = (p, first) => (S.isOnDevice(p) && first ? 80 : 40);
+  try { return await fn(); } finally { S.callTimeoutFor = prev; }
+}
+
+test("AIShared.callTimeoutFor: per-call limits, longer first on-device call, 5-minute run cap", () => {
+  const S = global.AIShared;
+  const device = { id: "chrome-prompt-api" }, cloud = { id: "custom-cloud-x" };
+  assert.strictEqual(S.callTimeoutFor(device, true), 120000);
+  assert.strictEqual(S.callTimeoutFor(device, false), 60000);
+  assert.strictEqual(S.callTimeoutFor(cloud, true), 45000);
+  assert.strictEqual(S.callTimeoutFor(cloud, false), 45000);
+  assert.strictEqual(S.RUN_CAP_MS, 300000);
+});
+
+test("AISearchService.search: a per-call timer fires on its own, long before the run cap", async () => {
+  await withFields(FIELDS, () => withCallTimeouts(async () => {
+    const run = global.AIShared.startRun({ timeoutMs: 10000 });
+    const p = makeStubProvider("chrome-prompt-api", { hang: true });
+    const t0 = Date.now();
+    await assert.rejects(global.aiSearchService.search("my bugs", { provider: p, reasoningLevel: "balanced", signal: run.signal, categoryOf }),
+      e => e.name === "AICallTimeoutError" && e.step === "fields" && e.index === 1 && e.total === 4 && e.onDevice === true);
+    assert.ok(Date.now() - t0 < 1000, "did not wait for the run cap");
+    assert.strictEqual(run.timedOut, false);
+    assert.strictEqual(run.signal.aborted, false, "the run itself is still alive");
+    run.dispose();
+  }));
+});
+
+test("AISearchService.search: a slow multi-stage run completes when every call is under its limit", async () => {
+  await withFields(FIELDS, () => withCallTimeouts(async () => {
+    // 4+ calls of 30 ms each: every one is under the 40 ms per-call limit, the total is far over
+    // what a single 40-80 ms whole-run budget would have allowed.
+    const run = global.AIShared.startRun({ timeoutMs: 5000 });
+    const p = makeStubProvider("chrome-prompt-api", { delay: 30, fields: ["type", "createddate"], dates: { createddate: "@today-7...@today" } });
+    const t0 = Date.now();
+    const events = [];
+    const r = await global.aiSearchService.search("bugs created last week", { provider: p, reasoningLevel: "thorough", signal: run.signal, categoryOf, onStage: e => events.push(e.type + ":" + (e.step || "")) });
+    assert.ok(Date.now() - t0 >= 4 * 30 && p.calls.length >= 4, `calls=${p.calls.length}`);
+    assert.ok(r.ir.where.rules[0].rules.length > 0);
+    assert.deepStrictEqual(events.filter(e => e.startsWith("start")), ["start:fields", "start:entities", "start:intent", "start:build", "start:validate"]);
+    run.dispose();
+  }));
+});
+
+test("AISearchService.search: the first on-device call gets the longer limit, later ones do not", async () => {
+  await withFields(FIELDS, () => withCallTimeouts(async () => {
+    // First call 60 ms: over the 40 ms limit but under the 80 ms first-call limit.
+    const ok = makeStubProvider("chrome-prompt-api", { delay: i => (i === 0 ? 60 : 5) });
+    await global.aiSearchService.search("my bugs", { provider: ok, reasoningLevel: "balanced", categoryOf });
+    // Same 60 ms on the second call times out, and the error names that step.
+    const slow = makeStubProvider("chrome-prompt-api", { delay: i => (i === 1 ? 60 : 5), fields: ["type", "createddate"] });
+    await assert.rejects(global.aiSearchService.search("bugs created last week", { provider: slow, reasoningLevel: "balanced", categoryOf }),
+      e => e.name === "AICallTimeoutError" && e.step === "entities" && e.part === "dates" && e.index === 2 && e.total === 4);
+  }));
+});
+
+test("AISearchService.search: Stop aborts the call in flight, not a timeout", async () => {
+  await withFields(FIELDS, () => withCallTimeouts(async () => {
+    const run = global.AIShared.startRun({ timeoutMs: 10000 });
+    const p = makeStubProvider("custom-cloud-x", { delay: 30 });
+    const pending = global.aiSearchService.search("my bugs", { provider: p, reasoningLevel: "thorough", signal: run.signal, categoryOf });
+    await new Promise(r => setTimeout(r, 10));
+    run.abort();
+    await assert.rejects(pending, e => e.name === "AbortError");
+    assert.strictEqual(p.calls.length, 1);
+    assert.ok(p.calls[0].signal.aborted);
+    run.dispose();
+  }));
+});
+
+test("AISearchService.search: refine sends the current filter with the query", async () => {
+  await withFields(FIELDS, async () => {
+    const p = makeStubProvider("custom-cloud-x");
+    const prev = { where: { kind: "group", logic: "OR", rules: [{ kind: "group", logic: "AND", rules: [{ id: "a", kind: "condition", field: "type", op: "=", value: "Bug" }] }] } };
+    await global.aiSearchService.search("my bugs; only closed", { provider: p, reasoningLevel: "fast", categoryOf, refine: { ir: prev } });
+    assert.ok(/Current filter/.test(p.calls[0].user) && p.calls[0].user.includes('{"field":"type","op":"=","value":"Bug"}'));
+  });
+});
+
+test("AISearchLib display helpers: planSteps, compactIR, macroForStates, resolveDateRange", () => {
+  const SL2 = global.AISearchLib;
+  assert.deepStrictEqual(SL2.planSteps(false, "thorough"), ["build", "verify", "validate"]);
+  assert.deepStrictEqual(SL2.planSteps(true, "fast"), ["build", "validate"]);
+  assert.deepStrictEqual(SL2.compactIR({ where: { id: "x", kind: "group", logic: "OR", rules: [{ id: "c", kind: "group", logic: "AND", rules: [{ id: "r", kind: "condition", field: "type", op: "=", value: "Bug" }] }] } }),
+    { where: { logic: "OR", rules: [{ logic: "AND", rules: [{ field: "type", op: "=", value: "Bug" }] }] } });
+  assert.strictEqual(SL2.macroForStates(["New", "Active"], ["New", "Active", "Closed"], categoryOf), "@open");
+  assert.strictEqual(SL2.macroForStates(["Closed"], ["New", "Active", "Closed"], categoryOf), "@done");
+  assert.strictEqual(SL2.macroForStates(["New"], ["New", "Active", "Closed"], s => CATS[s]), "@proposed");
+  assert.strictEqual(SL2.macroForStates(["Active", "Closed"], ["New", "Active", "Closed"], categoryOf), null);
+  assert.deepStrictEqual(SL2.resolveDateRange("@today-7...@today", "2026-03-02"), { from: "2026-02-23", to: "2026-03-02" });
+  assert.deepStrictEqual(SL2.resolveDateRange("2026-01-05...", "2026-03-02"), { from: "2026-01-05", to: null });
+  assert.strictEqual(SL2.resolveDateRange("Sprint 4", "2026-03-02"), null);
 });
 
 test("AISearchService.search: unresolved values become warnings, never silent filters", async () => {

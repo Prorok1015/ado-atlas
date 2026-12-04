@@ -18,6 +18,7 @@
   // list / search / children / parents
   roots: ({ text, order, filters } = {}) => list({ text, order, filters }),
   search: ({ text, order, filters, signal } = {}) => list({ text, order, filters, signal }),
+  count,
   children: (wid, order) => list({ parent: wid, order }),
   parents, childCounts,
   // graph

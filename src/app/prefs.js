@@ -84,6 +84,7 @@
     badges:       { default: null, scope: 'sync',   area: 'sync',  type: 'json'   },
     graphBadges:  { default: null, scope: 'sync',   area: 'sync',  type: 'json'   }, // legacy v1 badges; read-only migration source in badges.js
     custom_emojis:{ default: null, scope: 'sync',   area: 'sync',  type: 'json'   },
+    aiSearchReview:{ default: null, scope: 'sync',  area: 'sync',  type: 'bool'   }, // AI search: show the result before applying ('0' = apply directly)
     // ---- Layouts (sync) ----
     // NOTE: the side-panel layout (ado.layout / ado.sideOrder / ado.sideHidden) is a
     // DYNAMIC per-work-item-type key family (ado.layout, ado.layout.Bug, ...) read

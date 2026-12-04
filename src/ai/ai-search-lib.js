@@ -379,12 +379,72 @@
     return ex.map(e => `Query: ${JSON.stringify(e.q)}\nOutput: ${JSON.stringify(e.out)}`).join('\n\n');
   }
 
+  // ---- Progress & display ---------------------------------------------------------------------
+  // The steps a search shows, in order. Every step but 'validate' is one or more model calls.
+  function planSteps(onDevice, level) {
+    if (!onDevice) return level === 'thorough' ? ['build', 'verify', 'validate'] : ['build', 'validate'];
+    if (level === 'fast') return ['build', 'validate'];
+    if (level === 'thorough') return ['fields', 'entities', 'intent', 'build', 'validate'];
+    return ['fields', 'entities', 'build', 'validate'];
+  }
+
+  // FilterIR without ids/kinds, the shape the model writes; used to show it a filter to refine.
+  function compactIR(ir) {
+    const strip = node => {
+      if (!node || typeof node !== 'object') return node;
+      if (Array.isArray(node.rules)) return { logic: node.logic || 'AND', rules: node.rules.map(strip) };
+      return { field: node.field, op: node.op, value: node.value };
+    };
+    return { where: strip((ir && ir.where) || { logic: 'AND', rules: [] }) };
+  }
+
+  // The state-category macro whose states are exactly `values`, so "open" can be shown instead
+  // of a list of states. Preference order matters when two categories cover the same states.
+  function macroForStates(values, allowed, categoryOf) {
+    if (!Array.isArray(values) || !values.length || !Array.isArray(allowed) || typeof categoryOf !== 'function') return null;
+    const want = [...new Set(values.map(String))].sort().join('\n');
+    for (const macro of ['@open', '@done', '@inprogress', '@proposed', '@removed']) {
+      const states = statesForMacro(macro, allowed, categoryOf);
+      if (states.length && [...states].sort().join('\n') === want) return macro;
+    }
+    return null;
+  }
+
+  function addDays(iso, n) {
+    const d = new Date(iso + 'T00:00:00Z');
+    d.setUTCDate(d.getUTCDate() + n);
+    return d.toISOString().slice(0, 10);
+  }
+
+  // "@today-7...@today" / "2026-01-01...@today" / "@today-3" → { from, to } as YYYY-MM-DD (either
+  // may be null for an open end), relative to `today`. null when the value isn't a date.
+  function resolveDateRange(value, today) {
+    if (typeof value !== 'string' || !today) return null;
+    const one = part => {
+      const p = String(part).trim();
+      if (!p) return null;
+      if (/^\d{4}-\d{2}-\d{2}/.test(p)) return p.slice(0, 10);
+      const m = p.match(/^@today\s*(?:([-+])\s*(\d+))?$/i);
+      if (m) return addDays(today, m[1] ? (m[1] === '-' ? -1 : 1) * parseInt(m[2], 10) : 0);
+      return undefined;
+    };
+    if (value.includes('...')) {
+      const [a, b] = value.split('...');
+      const from = one(a), to = one(b);
+      if (from === undefined || to === undefined) return null;
+      return { from, to };
+    }
+    const d = one(value);
+    return d ? { from: d, to: d } : null;
+  }
+
   const AISearchLib = {
     determineReasoningLevel, hasLogic, hasDateWords, localToday, annotateIterations, stripAnnotation,
     aiFields, describeFields, isDateField, isClosedList,
     STATE_MACROS, categoryMacroFor, statesForMacro, resolveValue, editDistance,
     distributeOr, MAX_CARDS,
     buildFilterSchema, buildFieldSelectSchema, fillTemplate, buildExamples,
+    planSteps, compactIR, macroForStates, resolveDateRange,
   };
 
   global.AISearchLib = AISearchLib;

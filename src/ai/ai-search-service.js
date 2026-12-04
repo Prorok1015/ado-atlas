@@ -55,8 +55,23 @@
     return w;
   }
 
-  function queryMessage(query) {
-    return `Query: ${JSON.stringify(String(query))}`;
+  // Thrown when one model call ran past its own limit. `step` is the stage that was waiting
+  // (see AISearchLib.planSteps) and `part` the matcher inside it, so the UI can name it.
+  class AICallTimeoutError extends Error {
+    constructor(info) {
+      super(LS('ai.svc.callTimeout', 'The model did not answer in time.'));
+      this.name = "AICallTimeoutError";
+      Object.assign(this, info);
+    }
+  }
+
+  function queryMessage(query, options) {
+    let msg = `Query: ${JSON.stringify(String(query))}`;
+    const refine = options && options.refine;
+    if (refine && refine.ir) {
+      msg += `\n\nCurrent filter (change it only as the query asks, keep the rest):\n${JSON.stringify(Lib().compactIR(refine.ir))}`;
+    }
+    return msg;
   }
 
   class AISearchService {
@@ -67,7 +82,8 @@
     /**
      * Converts a natural language query into a validated FilterIR structure.
      * @param {string} userQuery
-     * @param {object} [options] { provider?, reasoningLevel?, signal?, onProgress?, categoryOf? }
+     * @param {object} [options] { provider?, reasoningLevel?, signal?, onProgress?, onStage?, categoryOf?,
+     *   refine?: { ir } }. onStage gets {type:'plan', steps, level}, then {type:'start'|'done', step, detail?}.
      * @returns {Promise<{ ir: object, warnings: Array<{code, field, value, suggestion?, message}>, level: string }>}
      */
     async search(userQuery, options = {}) {
@@ -84,6 +100,10 @@
       const selectLevel = options.reasoningLevel || 'auto';
       const level = selectLevel === 'auto' ? this.determineReasoningLevel(userQuery) : selectLevel;
       const warnings = [];
+      const steps = Lib().planSteps(S().isOnDevice(provider), level);
+      // Per-search bookkeeping shared by the stages: the step being waited on and the call count.
+      options = { ...options, _trace: { steps, step: null, part: null, calls: 0 } };
+      this._emit(options, { type: 'plan', steps, level });
 
       let pipelineResult;
       if (!S().isOnDevice(provider)) {
@@ -97,12 +117,14 @@
       }
       S().throwIfAborted(signal);
 
+      this._enter(options, 'validate');
       const enrichedIR = await this.enrichIR(pipelineResult.rawIR, ctx.allFields, warnings, {
         matchedAssignees: pipelineResult.matchedAssignees,
         matchedDates: pipelineResult.matchedDates,
         categoryOf: ctx.categoryOf,
       });
       S().throwIfAborted(signal);
+      this._leave(options, 'validate');
 
       const conditionCount = (enrichedIR.rules || []).reduce((n, card) => n + ((card.rules || []).length), 0);
       if (conditionCount === 0) throw new AISearchNoFilterError(warnings);
@@ -172,18 +194,49 @@
       return Lib().determineReasoningLevel(query);
     }
 
-    // One model call: structured JSON when a schema is given, plain text otherwise. The run's
-    // signal goes to every call, and an aborted run never continues even if a provider ignores it.
-    async _ask(provider, { system, user, schema, temperature, options, omitSchemaInput, reasoning, schemaName }) {
+    _emit(options, event) {
+      if (typeof options.onStage === 'function') {
+        try { options.onStage(event); } catch (e) { console.warn('AI search onStage listener threw:', e); }
+      }
+    }
+
+    _enter(options, step) {
+      if (options._trace) options._trace.step = step;
+      this._emit(options, { type: 'start', step });
+    }
+
+    _leave(options, step, detail) {
+      this._emit(options, { type: 'done', step, detail });
+    }
+
+    // One model call: structured JSON when a schema is given, plain text otherwise. Each call has
+    // its own timer on a child of the run's signal, so Stop still aborts it, and an aborted call
+    // never continues even if a provider ignores the signal. `part` names a parallel matcher.
+    async _ask(provider, { system, user, schema, temperature, options, omitSchemaInput, reasoning, schemaName, part }) {
       const signal = options.signal;
       S().throwIfAborted(signal);
-      const opts = { signal, temperature: temperature !== undefined ? temperature : 0.1 };
+      const trace = options._trace || { calls: 0 };
+      const ms = S().callTimeoutFor(provider, trace.calls === 0);
+      trace.calls++;
+      const call = S().withCallTimeout(signal, ms);
+      const opts = { signal: call.signal, temperature: temperature !== undefined ? temperature : 0.1 };
       if (omitSchemaInput) opts.omitResponseConstraintInput = true;
       if (reasoning) opts.reasoning = reasoning;
       if (schemaName) opts.schemaName = schemaName;
-      const out = schema
-        ? await provider.promptJSON(system, user, schema, opts)
-        : await provider.prompt(system, user, opts);
+      let out;
+      try {
+        out = await S().raceSignal(schema
+          ? provider.promptJSON(system, user, schema, opts)
+          : provider.prompt(system, user, opts), call.signal);
+      } catch (e) {
+        if (call.timedOut && !(signal && signal.aborted)) {
+          const steps = trace.steps || [];
+          throw new AICallTimeoutError({ step: trace.step, part: part || null, index: steps.indexOf(trace.step) + 1, total: steps.length, ms, onDevice: S().isOnDevice(provider) });
+        }
+        throw e;
+      } finally {
+        call.dispose();
+      }
       S().throwIfAborted(signal);
       return out;
     }
@@ -204,6 +257,7 @@
     async executeFastPipeline(provider, query, ctx, options) {
       const onProgress = options.onProgress || (() => {});
       onProgress(LS('ai.svc.analyzing', "Analyzing query and generating filters..."), 0.2);
+      this._enter(options, 'build');
 
       const fields = ctx.fields.map(f => ({ ...f }));
       // Only tags the query literally mentions: the full tag list would crowd the small context.
@@ -220,8 +274,9 @@
         examples: this._exampleBlock(fields, ctx.categoryOf),
       });
       const rawIR = await this._ask(provider, {
-        system, user: queryMessage(query), schema: Lib().buildFilterSchema(fields), options, omitSchemaInput: true,
+        system, user: queryMessage(query, options), schema: Lib().buildFilterSchema(fields), options, omitSchemaInput: true,
       });
+      this._leave(options, 'build');
       onProgress(LS("ai.svc.applyingFilters", "Applying filters..."), 1.0);
       return { rawIR, matchedAssignees: {}, matchedDates: {} };
     }
@@ -232,7 +287,7 @@
       const compact = ctx.fields.map(f => `${f.id}: ${f.displayName}`).join(', ');
       const system = Lib().fillTemplate(global.SEARCH_SELECT_FIELDS_PROMPT, { fields_list: compact });
       const out = await this._ask(provider, {
-        system, user: queryMessage(query), schema: Lib().buildFieldSelectSchema(ids), options,
+        system, user: queryMessage(query, options), schema: Lib().buildFieldSelectSchema(ids), options,
       });
       const list = Array.isArray(out) ? out : String(out || '').split(',');
       return list.map(s => String(s).trim().toLowerCase()).filter(id => ids.includes(id));
@@ -281,12 +336,17 @@
     async executeBalancedPipeline(provider, query, ctx, options) {
       const onProgress = options.onProgress || (() => {});
       onProgress(LS("ai.svc.selectingFields", "Selecting relevant fields..."), 0.1);
+      this._enter(options, 'fields');
       const selectedIds = await this._selectFields(provider, query, ctx, options);
+      this._leave(options, 'fields', { ids: selectedIds.slice() });
 
       onProgress(LS("ai.svc.resolvingEntities", "Resolving entities (tags/names/dates)..."), 0.35);
+      this._enter(options, 'entities');
       const { matchedAssignees, matchedDates } = await this._resolveEntities(provider, query, ctx, selectedIds, options);
+      this._leave(options, 'entities', { people: matchedAssignees, dates: matchedDates });
 
       onProgress(LS("ai.svc.generatingJson", "Generating JSON filter..."), 0.6);
+      this._enter(options, 'build');
       const fields = this._selectedFields(ctx, selectedIds);
       const maxVals = provider.maxAllowedValuesLimit || 10;
       const system = Lib().fillTemplate(global.SEARCH_DIRECT_JSON_PROMPT, {
@@ -296,8 +356,9 @@
         examples: this._exampleBlock(ctx.fields, ctx.categoryOf),
       });
       const rawIR = await this._ask(provider, {
-        system, user: queryMessage(query), schema: Lib().buildFilterSchema(fields), options, omitSchemaInput: true,
+        system, user: queryMessage(query, options), schema: Lib().buildFilterSchema(fields), options, omitSchemaInput: true,
       });
+      this._leave(options, 'build');
       onProgress(LS("ai.svc.applyingFilters", "Applying filters..."), 1.0);
       return { rawIR, matchedAssignees, matchedDates };
     }
@@ -309,12 +370,17 @@
     async executeThoroughPipeline(provider, query, ctx, options) {
       const onProgress = options.onProgress || (() => {});
       onProgress(LS("ai.svc.selectingFields", "Selecting relevant fields..."), 0.1);
+      this._enter(options, 'fields');
       const selectedIds = await this._selectFields(provider, query, ctx, options);
+      this._leave(options, 'fields', { ids: selectedIds.slice() });
 
       onProgress(LS("ai.svc.resolvingEntities", "Resolving entities (tags/names/dates)..."), 0.25);
+      this._enter(options, 'entities');
       const { matchedAssignees, matchedDates } = await this._resolveEntities(provider, query, ctx, selectedIds, options);
+      this._leave(options, 'entities', { people: matchedAssignees, dates: matchedDates });
 
       onProgress(LS("ai.svc.enrichingIntent", "Enriching query intent & synonyms..."), 0.4);
+      this._enter(options, 'intent');
       const fields = this._selectedFields(ctx, selectedIds);
       const maxVals = provider.maxAllowedValuesLimit || 10;
       const fieldsText = Lib().describeFields(fields, maxVals);
@@ -327,20 +393,23 @@
         exampleQuery: `my open ${exampleType.toLowerCase()} items in this sprint`,
         exampleType,
       });
-      const intent = await this._ask(provider, { system: enrichSystem, user: queryMessage(query), temperature: 0.3, options });
+      const intent = await this._ask(provider, { system: enrichSystem, user: queryMessage(query, options), temperature: 0.3, options });
 
+      this._leave(options, 'intent');
       onProgress(LS("ai.svc.compilingJson", "Compiling intent to JSON filter..."), 0.7);
+      this._enter(options, 'build');
       const compileSystem = Lib().fillTemplate(global.SEARCH_COMPILE_JSON_PROMPT, {
         selectedFieldsSchema: fieldsText,
         today: ctx.today,
       });
       const rawIR = await this._ask(provider, {
         system: compileSystem,
-        user: `${queryMessage(query)}\n\nIntent:\n${String(intent || '').trim()}`,
+        user: `${queryMessage(query, options)}\n\nIntent:\n${String(intent || '').trim()}`,
         schema: Lib().buildFilterSchema(fields),
         options,
         omitSchemaInput: true,
       });
+      this._leave(options, 'build');
       onProgress(LS("ai.svc.applyingFilters", "Applying filters..."), 1.0);
       return { rawIR, matchedAssignees, matchedDates };
     }
@@ -359,23 +428,27 @@
       const schema = Lib().buildFilterSchema(ctx.fields);
 
       onProgress(LS('ai.svc.analyzing', "Analyzing query and generating filters..."), 0.2);
+      this._enter(options, 'build');
       const system = Lib().fillTemplate(global.SEARCH_SYSTEM_PROMPT_TEMPLATE, {
         fieldsSchema: fieldsText,
         extraContext,
         today: ctx.today,
         examples: compact ? '' : this._exampleBlock(ctx.fields, ctx.categoryOf),
       });
-      let rawIR = await this._ask(provider, { system, user: queryMessage(query), schema, options, reasoning, schemaName: 'work_item_filter' });
+      let rawIR = await this._ask(provider, { system, user: queryMessage(query, options), schema, options, reasoning, schemaName: 'work_item_filter' });
+      this._leave(options, 'build');
 
       if (level === 'thorough') {
         onProgress(LS('ai.svc.verifying', "Checking the filter against project values..."), 0.6);
+        this._enter(options, 'verify');
         const verifySystem = Lib().fillTemplate(global.SEARCH_VERIFY_PROMPT, { fieldsSchema: fieldsText, extraContext, today: ctx.today });
         const verified = await this._ask(provider, {
           system: verifySystem,
-          user: `${queryMessage(query)}\n\nCandidate filter:\n${JSON.stringify(rawIR)}`,
+          user: `${queryMessage(query, options)}\n\nCandidate filter:\n${JSON.stringify(rawIR)}`,
           schema, options, reasoning, schemaName: 'work_item_filter',
         });
         if (verified && typeof verified === 'object') rawIR = verified;
+        this._leave(options, 'verify');
       }
       onProgress(LS("ai.svc.applyingFilters", "Applying filters..."), 1.0);
       return { rawIR, matchedAssignees: {}, matchedDates: {} };
@@ -678,7 +751,7 @@
 
     // Sub-stage failures only lose a hint; an abort/timeout must still stop the whole search.
     _softFail(e, options, label) {
-      if (S().isAbortError(e) || (options.signal && options.signal.aborted)) throw e;
+      if (S().isAbortError(e) || (e && e.name === 'AICallTimeoutError') || (options.signal && options.signal.aborted)) throw e;
       console.warn(label, e);
     }
 
@@ -691,7 +764,7 @@
       try {
         const system = Lib().fillTemplate(global.SEARCH_MATCH_TAGS_PROMPT, { tagsList: tagsField.allowedValues.join(', ') });
         names = await this._ask(provider, {
-          system, user: queryMessage(query), options,
+          system, user: queryMessage(query, options), options, part: 'tags',
           schema: { type: 'array', items: { type: 'string', enum: tagsField.allowedValues.slice() } },
         });
       } catch (e) {
@@ -713,7 +786,7 @@
       try {
         const system = Lib().fillTemplate(global.SEARCH_MATCH_ASSIGNEES_PROMPT, { assigneesList: assignees.join(', ') });
         parsed = await this._ask(provider, {
-          system, user: queryMessage(query), options,
+          system, user: queryMessage(query, options), options, part: 'people',
           schema: { type: 'object', additionalProperties: { type: 'string', enum: [...assignees, '@me'] } },
         });
       } catch (e) {
@@ -742,7 +815,7 @@
         const properties = {};
         for (const id of dateFields) properties[id] = { type: 'string' };
         parsed = await this._ask(provider, {
-          system, user: queryMessage(query), options,
+          system, user: queryMessage(query, options), options, part: 'dates',
           schema: { type: 'object', properties, additionalProperties: false },
         });
       } catch (e) {
@@ -815,6 +888,7 @@
 
   global.AISearchService = AISearchService;
   global.AISearchNoFilterError = AISearchNoFilterError;
+  global.AICallTimeoutError = AICallTimeoutError;
   global.aiSearchService = new AISearchService();
 
 })(typeof globalThis !== 'undefined' ? globalThis : window);

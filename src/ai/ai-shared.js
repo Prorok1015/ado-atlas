@@ -1,6 +1,7 @@
 // Helpers shared by every AI feature (search, text editor, summarizer, providers): lenient JSON
-// extraction/repair of model output, one-run AbortController with a timeout, and the on-device vs
-// cloud distinction that decides whether the cloud consent dialog is needed.
+// extraction/repair of model output, one cancellable run with a safety cap, per-model-call
+// timeouts, and the on-device vs cloud distinction that decides whether the cloud consent dialog
+// is needed.
 // Pure except confirmCloudUse(), which reads the bare global checkAiCloudConsent (boot.js) at call
 // time. Loads first among src/ai/*; also require()d by tests/ai.test.js.
 (function (global) {
@@ -8,16 +9,50 @@
 
   const ON_DEVICE_IDS = ['chrome-prompt-api'];
 
-  // Per-run budgets. On-device runs several small passes on a slow model, so it gets longer.
-  const TIMEOUT_ON_DEVICE_MS = 90000;
-  const TIMEOUT_CLOUD_MS = 60000;
+  // Every model call gets its own timer, so a slow-but-working multi-stage run is never cut off
+  // by a budget that was sized for one call. The first on-device call of a run gets longer:
+  // Chrome may still be loading the model. The run cap only stops a runaway.
+  const CALL_TIMEOUT_ON_DEVICE_MS = 60000;
+  const CALL_TIMEOUT_ON_DEVICE_FIRST_MS = 120000;
+  const CALL_TIMEOUT_CLOUD_MS = 45000;
+  const RUN_CAP_MS = 5 * 60000;
 
   function isOnDevice(provider) {
     return !!provider && ON_DEVICE_IDS.includes(provider.id);
   }
 
-  function timeoutFor(provider) {
-    return isOnDevice(provider) ? TIMEOUT_ON_DEVICE_MS : TIMEOUT_CLOUD_MS;
+  function callTimeoutFor(provider, firstCall) {
+    if (!isOnDevice(provider)) return CALL_TIMEOUT_CLOUD_MS;
+    return firstCall ? CALL_TIMEOUT_ON_DEVICE_FIRST_MS : CALL_TIMEOUT_ON_DEVICE_MS;
+  }
+
+  // One model call: a child signal that aborts with the parent (Stop, run cap) or after `ms`,
+  // in which case `timedOut` is set. dispose() when the call settles.
+  function withCallTimeout(parent, ms) {
+    const controller = new AbortController();
+    const call = { signal: controller.signal, timedOut: false, ms };
+    const onParent = () => controller.abort();
+    if (parent) {
+      if (parent.aborted) controller.abort();
+      else parent.addEventListener('abort', onParent);
+    }
+    const timer = ms > 0 ? setTimeout(() => { call.timedOut = true; controller.abort(); }, ms) : null;
+    call.dispose = () => { clearTimeout(timer); if (parent) parent.removeEventListener('abort', onParent); };
+    return call;
+  }
+
+  // Settles with `promise`, or rejects with an AbortError as soon as `signal` aborts, so a
+  // provider that ignores its signal can't keep a stopped or timed-out call alive.
+  function raceSignal(promise, signal) {
+    if (!signal) return promise;
+    if (signal.aborted) return Promise.reject(abortError());
+    return new Promise((resolve, reject) => {
+      const onAbort = () => reject(abortError());
+      signal.addEventListener('abort', onAbort, { once: true });
+      Promise.resolve(promise).then(
+        v => { signal.removeEventListener('abort', onAbort); resolve(v); },
+        e => { signal.removeEventListener('abort', onAbort); reject(e); });
+    });
   }
 
   // Resolves true when the provider may be used now. On-device never asks.
@@ -28,8 +63,8 @@
     return !!(await check(provider));
   }
 
-  // One cancellable run: abort() for the user's Stop, and a timer that aborts with timedOut=true.
-  // A parent signal (e.g. a wider operation) aborts the run too.
+  // One cancellable run: abort() for the user's Stop, and an optional cap timer that aborts with
+  // timedOut=true. A parent signal (e.g. a wider operation) aborts the run too.
   function startRun(opts = {}) {
     const controller = new AbortController();
     const run = {
@@ -184,9 +219,9 @@
   }
 
   const AIShared = {
-    TIMEOUT_ON_DEVICE_MS, TIMEOUT_CLOUD_MS,
-    isOnDevice, timeoutFor, confirmCloudUse,
-    startRun, abortError, throwIfAborted, isAbortError,
+    CALL_TIMEOUT_ON_DEVICE_MS, CALL_TIMEOUT_ON_DEVICE_FIRST_MS, CALL_TIMEOUT_CLOUD_MS, RUN_CAP_MS,
+    isOnDevice, callTimeoutFor, confirmCloudUse,
+    startRun, withCallTimeout, raceSignal, abortError, throwIfAborted, isAbortError,
     extractJSON, parseJsonLoose, repairJson,
   };
 
