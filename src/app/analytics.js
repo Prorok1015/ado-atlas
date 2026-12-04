@@ -16,15 +16,8 @@
   // Localisation helper
   const L = (key, fallback, params) => (window.i18n && window.i18n.t) ? window.i18n.t(key, fallback, params) : fallback;
 
-  function track(name, params) {
-    try {
-      if (typeof chrome === 'undefined' || !chrome.runtime || !chrome.runtime.sendMessage) return;
-      const p = chrome.runtime.sendMessage({ action: 'ga', name, params: params || {} });
-      if (p && typeof p.catch === 'function') p.catch(() => {});
-    } catch (_) {
-      // never throw from a telemetry call
-    }
-  }
+  // Usage telemetry is not shipped (src/core/analytics.js is in tools/unshipped-scripts.js).
+  function track() {}
 
   function clearCache() {
     revisionCache.clear();
