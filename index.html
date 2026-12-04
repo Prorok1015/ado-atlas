@@ -252,7 +252,7 @@
         <button type="button" class="btn save" id="s_save" data-i18n-title="side.save.title" title="Save changes (Ctrl+S)" data-i18n="common.save">Save</button>
         <button type="button" class="btn discard" id="s_discard" data-i18n-title="side.discard.title" title="Discard changes" data-i18n="side.discard">Discard</button>
       </div>
-      <button class="btn icon ai-btn" id="s_ai_summarize" data-i18n-title="side.aiSummarize.title" title="AI Summarize Work Item" style="color:var(--accent)"><ui-icon name="sparkles"></ui-icon></button>
+      <button class="btn icon ai-btn" id="s_ai_summarize" data-i18n-title="side.aiSummarize.title" title="AI summary of this work item" aria-pressed="false"><ui-icon name="sparkles"></ui-icon></button>
       <button class="btn icon" id="s_desc_attach" data-i18n-title="side.attach.title" title="attach a file (or paste / drop into the description)"><ui-icon name="paperclip"></ui-icon></button>
       <button class="btn icon" id="s_customize" data-i18n-title="side.customize.title" title="customize this panel (reorder / show-hide fields)"><ui-icon name="settings"></ui-icon></button>
       <div class="split-btn" id="s_link_split">
@@ -895,14 +895,13 @@
 <script src="src/ai/custom-cloud-provider.js"></script>
 <script src="src/ai/hosted-cloud-provider.js"></script>
 <script src="src/ai/prompts/search-prompt.js"></script>
-<script src="src/ai/prompts/summarize-prompt.js"></script>
 <script src="src/ai/ai-search-lib.js"></script>
 <script src="src/ai/ai-search-service.js"></script>
 <script src="src/components/ai-settings-dialog.js"></script>
 <script src="src/components/ai-search-dialog.js"></script>
-<script src="src/ai/ai-summarizer.js"></script>
 <script src="src/ai/ai-edit-lib.js"></script>
 <script src="src/ai/ai-text-editor.js"></script>
+<script src="src/ai/ai-summarizer.js"></script>
 <script src="src/app/namespace.js"></script>
 <script src="src/app/analytics.js"></script>
 <script src="src/app/const.js"></script>

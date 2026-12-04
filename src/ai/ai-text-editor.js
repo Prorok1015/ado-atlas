@@ -1116,9 +1116,9 @@
     close,
     isOpen,
     runItemAction,
+    providerInfo,
     // exposed for unit tests / QA
     _computeMenuPosition: computeMenuPosition,
-    _providerInfo: providerInfo,
     _card: () => card,
   };
 

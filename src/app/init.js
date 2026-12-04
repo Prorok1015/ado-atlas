@@ -725,14 +725,7 @@ function wireEditorAndKeys(){
     if(dirty()){e.preventDefault();e.returnValue='';return '';}
   });
   
-  const summarizeBtn = $('s_ai_summarize');
-  if (summarizeBtn) {
-    summarizeBtn.onclick = async () => {
-      if (window.AISummarizer) {
-        await window.AISummarizer.summarizeCurrentItem();
-      }
-    };
-  }
+  $('s_ai_summarize').onclick=()=>{if(window.AISummarizer)AISummarizer.toggle();};
 
   $('s_customize').onclick=()=>{setCustomizeTab('side');showCustomize();};   // gear in the panel header → open Customize on the sidebar tab
   $('s_copy_link').onclick = async () => {
