@@ -44,6 +44,17 @@ const FIELD_REGISTRY = {
   createdby:   { ref: "System.CreatedBy", type: "identity", name: "Created By", aliases: ["created_by"] }
 };
 
+// Fields nobody filters by (bookkeeping, counters, test-runner / code-review / feedback internals).
+// Kept out of AI search prompts, where every listed field costs context on the on-device model.
+const AI_NOISE_REF_RE = /^(System\.(Watermark|Rev|RevisedDate|AuthorizedAs|AuthorizedDate|History|AreaId|IterationId|NodeName|TeamProject|PersonId|IsDeleted|BoardColumnDone|BoardLane|CommentCount|AttachedFileCount|\w*LinkCount)$|Microsoft\.VSTS\.(TCM|CodeReview|Feedback|Build)\.|Microsoft\.VSTS\.Common\.(StackRank|StateCode)$|WEF_)/i;
+
+function isAiNoiseField(key, entry) {
+  if (!entry || !entry.ref) return true;
+  if (AI_NOISE_REF_RE.test(entry.ref)) return true;
+  // Rich-text bodies other than the description are not useful search targets.
+  return entry.type === "html" && key !== "desc";
+}
+
 const CORE_FIELD_REFS = new Set();
 for (const val of Object.values(FIELD_REGISTRY)) {
   if (val.ref) CORE_FIELD_REFS.add(val.ref.toLowerCase());

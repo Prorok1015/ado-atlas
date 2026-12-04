@@ -21,13 +21,14 @@
 
   // AI Provider settings elements
   let settingsToggleBtn = null;
-  let deepResearchToggle = null;
 
   // Background states
   let isDialogVisible = false;
   let isSearchingActive = false;
   let currentResult = null;
-  let activeSearchAbortController = null;
+  let activeRun = null;          // AIShared run of the search in flight: { signal, abort(), timedOut, stopped }
+  let lastSubmit = null;         // { query, applyDirectly } for "Try again"
+  let stopBtn = null;
 
   // Background floating card elements
   let backgroundStatusEl = null;
@@ -86,6 +87,7 @@
                   <button class="ai-reasoning-btn ${selectedLevel === 'thorough' ? 'active' : ''}" data-level="thorough" data-i18n="ai.reasoning.thorough" data-i18n-title="ai.reasoning.thoroughTitle" title="3-pass reasoning with self-correction. Best for complex logic">Thorough</button>
                 </div>
               </div>
+              <div class="ai-modal-desc" id="ai-reasoning-note" style="margin-top:-8px; font-size:0.74rem;"></div>
 
               <div class="ai-progress-container" id="ai-search-progress" style="display: none;">
                 <div class="ai-progress-header">
@@ -124,6 +126,7 @@
             </div>
           </div>
           <div class="ai-modal-footer" style="display: flex; gap: 8px; justify-content: flex-end; padding: 16px 20px; border-top: 1px solid var(--line, #333);">
+            <button class="btn btn-secondary" id="ai-search-stop-btn" data-i18n="ai.search.stop" style="display:none;">Stop</button>
             <button class="btn btn-secondary" id="ai-search-cancel-btn" data-i18n="common.cancel">Cancel</button>
             <button class="btn btn-primary" id="ai-search-submit-btn" data-i18n="ai.search" disabled>Search</button>
             <button class="btn btn-primary" id="ai-search-apply-direct-btn" style="background: linear-gradient(135deg, #7209b7, #3f37c9); border-color: #560bad;" data-i18n="ai.applyDirectly" disabled>Apply directly</button>
@@ -154,6 +157,7 @@
         </div>
       </div>
       <div class="ai-bg-footer" style="display: none; justify-content: flex-end; gap: 6px; margin-top: 8px;">
+        <button class="btn btn-secondary btn-sm" id="ai-bg-stop-btn" style="padding:2px 8px; font-size:0.75rem; display:none;" data-i18n="ai.search.stop">Stop</button>
         <button class="btn btn-secondary btn-sm" id="ai-bg-dismiss-btn" style="padding:2px 8px; font-size:0.75rem;" data-i18n="ai.bg.dismiss">Dismiss</button>
         <button class="btn btn-primary btn-sm" id="ai-bg-action-btn" style="padding:2px 8px; font-size:0.75rem; background:#7209b7; border-color:#7209b7;" data-i18n="ai.bg.viewFilters">View Filters</button>
       </div>
@@ -164,6 +168,7 @@
     submitBtn = document.getElementById('ai-search-submit-btn');
     applyDirectBtn = document.getElementById('ai-search-apply-direct-btn');
     cancelBtn = document.getElementById('ai-search-cancel-btn');
+    stopBtn = document.getElementById('ai-search-stop-btn');
     closeBtn = document.getElementById('ai-search-close-btn');
     progressContainer = document.getElementById('ai-search-progress');
     progressFill = document.getElementById('ai-search-progress-fill');
@@ -173,7 +178,6 @@
     // Bind settings panel variables
     settingsToggleBtn = document.getElementById('ai-settings-toggle-btn');
 
-    deepResearchToggle = document.getElementById('ai-search-deep-research-toggle');
     backgroundProgressFill = document.getElementById('ai-bg-progress-fill');
     backgroundPercentText = document.getElementById('ai-bg-percent');
     backgroundStatusText = document.getElementById('ai-bg-status-text');
@@ -196,10 +200,20 @@
 
 
 
+    // While a search runs, closing = minimizing: the search continues and the card tracks it.
     cancelBtn.addEventListener('click', close);
     closeBtn.addEventListener('click', close);
+    stopBtn.addEventListener('click', stopSearch);
     modalEl.addEventListener('click', (e) => {
       if (e.target === modalEl) close();
+    });
+    // The textarea is disabled during a search, so Escape (= Minimize) is caught at document level.
+    document.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape' || !isDialogVisible || e.defaultPrevented) return;
+      const a = document.activeElement;
+      if (a === textInput || !(a === document.body || modalEl.contains(a))) return;
+      e.preventDefault();
+      close();
     });
 
     // Settings Panel Trigger
@@ -219,6 +233,7 @@
         btn.classList.add('active');
         selectedLevel = btn.getAttribute('data-level');
         localStorage.setItem('aiSearchReasoningLevel', selectedLevel);
+        updateReasoningNote();
       });
     });
     // Bind example links to fill input
@@ -304,23 +319,25 @@
     backgroundCloseBtn.onclick = () => {
       backgroundStatusEl.style.display = 'none';
     };
+    document.getElementById('ai-bg-stop-btn').onclick = stopSearch;
     backgroundDismissBtn.onclick = () => {
       backgroundStatusEl.style.display = 'none';
-      if (activeSearchAbortController) {
-        activeSearchAbortController.abort();
-        activeSearchAbortController = null;
-      }
+      currentResult = null;
     };
     backgroundActionBtn.onclick = () => {
       backgroundStatusEl.style.display = 'none';
       if (currentResult) {
+        const result = currentResult;
+        currentResult = null;
+        showWarnings(result);
         localStorage.removeItem('fbDraftFilter');
-        global.FilterBuilderModal.open(currentResult.ir, (newIR) => {
+        global.FilterBuilderModal.open(result.ir, (newIR) => {
           if (window.filterManager) {
             window.filterManager.setIR(newIR);
           }
         });
-        currentResult = null;
+      } else if (lastSubmit) {
+        retryLastSearch();
       }
     };
 
@@ -1200,6 +1217,7 @@
 
     await updateProviderCardsUI();
     activeProvider = await global.aiProviderRegistry.getActive();
+    updateReasoningNote();
     const helpTrigger = document.getElementById('ai-search-help-trigger');
     if (helpTrigger) {
       if (activeProvider && activeProvider.id === 'chrome-prompt-api') {
@@ -1291,12 +1309,99 @@
       backgroundStatusText.textContent = statusText;
       backgroundPercentText.textContent = pct + '%';
       backgroundProgressFill.style.width = pct + '%';
-      backgroundStatusEl.querySelector('.ai-bg-footer').style.display = 'none';
+      setCardButtons(isSearchingActive ? 'running' : 'none');
 
       if (!isDialogVisible) {
         backgroundStatusEl.style.display = 'flex';
       }
     }
+  }
+
+  // Which background-card buttons are visible: 'running' → Stop; 'done' → Dismiss + View Filters;
+  // 'failed' → Dismiss + Try again; 'none' → nothing.
+  function setCardButtons(mode) {
+    if (!backgroundStatusEl) return;
+    const footer = backgroundStatusEl.querySelector('.ai-bg-footer');
+    footer.style.display = mode === 'none' ? 'none' : 'flex';
+    document.getElementById('ai-bg-stop-btn').style.display = mode === 'running' ? '' : 'none';
+    document.getElementById('ai-bg-dismiss-btn').style.display = mode === 'running' ? 'none' : '';
+    backgroundActionBtn.style.display = mode === 'running' ? 'none' : '';
+    backgroundActionBtn.textContent = mode === 'failed' ? L('ai.search.tryAgain', 'Try again') : L('ai.bg.viewFilters', 'View Filters');
+  }
+
+  // Footer while searching: Stop + Minimize instead of Cancel.
+  function setSearchingFooter(searching) {
+    if (!stopBtn) return;
+    stopBtn.style.display = searching ? '' : 'none';
+    cancelBtn.textContent = searching ? L('ai.search.minimize', 'Minimize') : L('common.cancel', 'Cancel');
+    cancelBtn.title = searching ? L('ai.search.minimizeTitle', 'Hide this dialog; the search continues in the background') : '';
+  }
+
+  function warningMessages(list) {
+    return (list || []).map(w => (w && typeof w === 'object') ? (w.message || String(w.value || '')) : String(w)).filter(Boolean);
+  }
+
+  // Shown as text for now; the redesign turns these into chips.
+  function showWarnings(result) {
+    const lines = warningMessages(result && result.warnings);
+    if (!lines.length) return;
+    const text = lines.join('\n');
+    const warnText = L('ai.warnings.title', "AI Warnings:\n" + text, { warnings: text });
+    if (window.customAlert) window.customAlert(warnText, L('ai.warnings.dialogTitle', "AI Search Warning"));
+  }
+
+  function showTimeoutError() {
+    showError(L('ai.search.timeout', 'The AI did not answer in time.'));
+    const retry = document.createElement('button');
+    retry.className = 'btn btn-secondary btn-sm';
+    retry.style.marginLeft = '8px';
+    retry.textContent = L('ai.search.tryAgain', 'Try again');
+    retry.addEventListener('click', retryLastSearch);
+    errorEl.appendChild(retry);
+  }
+
+  function retryLastSearch() {
+    if (!lastSubmit) return;
+    if (!isDialogVisible) open(lastSubmit.query);
+    textInput.value = lastSubmit.query;
+    applyDirectly = lastSubmit.applyDirectly;
+    handleTextInput();
+    handleSubmit();
+  }
+
+  // The user's Stop: really aborts every model call; nothing is applied afterwards.
+  function stopSearch() {
+    if (activeRun) activeRun.abort();
+  }
+
+  function providerNote(level, provider) {
+    const where = provider && global.AIShared && global.AIShared.isOnDevice(provider) ? 'device' : 'cloud';
+    const notes = {
+      device: {
+        auto: L('ai.reasoning.note.device.auto', 'On-device: picks Fast, Balanced or Thorough from how complex the query is.'),
+        fast: L('ai.reasoning.note.device.fast', 'On-device: one pass over a short field list. Quickest, may miss details.'),
+        balanced: L('ai.reasoning.note.device.balanced', 'On-device: picks the relevant fields, resolves names, tags and dates, then builds the filter.'),
+        thorough: L('ai.reasoning.note.device.thorough', 'On-device: adds a pass that restates the query before building the filter. Slowest.'),
+      },
+      cloud: {
+        auto: L('ai.reasoning.note.cloud.auto', 'Cloud: picks Fast, Balanced or Thorough from how complex the query is.'),
+        fast: L('ai.reasoning.note.cloud.fast', 'Cloud: 1 request with a compact project summary. Cheapest.'),
+        balanced: L('ai.reasoning.note.cloud.balanced', 'Cloud: 1 request with all project fields, values and examples.'),
+        thorough: L('ai.reasoning.note.cloud.thorough', 'Cloud: 2 requests, the second checks the filter against project values; reasoning models think longer. Costs the most.'),
+      },
+    };
+    return notes[where][level] || '';
+  }
+
+  function updateReasoningNote() {
+    if (!modalEl) return;
+    const note = document.getElementById('ai-reasoning-note');
+    if (note) note.textContent = activeProvider ? providerNote(selectedLevel, activeProvider) : '';
+    modalEl.querySelectorAll('.ai-reasoning-btn').forEach(btn => {
+      const level = btn.getAttribute('data-level');
+      const base = L(`ai.reasoning.${level}Title`, btn.getAttribute('title') || '');
+      btn.title = activeProvider ? `${base}\n${providerNote(level, activeProvider)}` : base;
+    });
   }
 
   function hideProgress() {
@@ -1307,48 +1412,59 @@
 
   async function handleSubmit() {
     const query = textInput.value.trim();
-    if (!query) return;
+    if (!query || !activeProvider) return;
+    const provider = activeProvider;
+    const S = global.AIShared;
 
-    if (activeSearchAbortController) {
-      activeSearchAbortController.abort();
-    }
-    activeSearchAbortController = new AbortController();
-
+    if (activeRun) activeRun.abort();
     clearStatus();
+
+    if (!(await S.confirmCloudUse(provider))) return;
+
+    const run = S.startRun({ timeoutMs: S.timeoutFor(provider) });
+    activeRun = run;
+    lastSubmit = { query, applyDirectly };
+    const isCurrent = () => activeRun === run;
+
     textInput.setAttribute('disabled', 'true');
     submitBtn.setAttribute('disabled', 'true');
     applyDirectBtn.setAttribute('disabled', 'true');
     isSearchingActive = true;
     currentResult = null;
+    setSearchingFooter(true);
+    if (isDialogVisible) cancelBtn.focus();
 
     try {
-      const avail = await activeProvider.getAvailability();
+      const avail = await provider.getAvailability();
       if (avail === 'downloadable' || avail === 'downloading') {
         downloadProgressActive = true;
         showProgress(L('ai.status.downloadingModelFirst', "Downloading on-device AI model (first-time only)..."), 0);
-        await activeProvider.ensureReady((progress) => {
-          showProgress(L('ai.status.downloadingModel', "Downloading on-device AI model..."), progress);
+        await provider.ensureReady((progress) => {
+          if (isCurrent()) showProgress(L('ai.status.downloadingModel', "Downloading on-device AI model..."), progress);
         });
         downloadProgressActive = false;
+        S.throwIfAborted(run.signal);
       }
 
       showProgress(L('ai.status.generatingFilters', "Generating filters with AI..."), 0.0);
-      
+
       const result = await global.aiSearchService.search(query, {
+        provider,
         reasoningLevel: selectedLevel,
-        deepResearch: deepResearchToggle ? deepResearchToggle.checked : false,
-        signal: activeSearchAbortController.signal,
+        signal: run.signal,
         onProgress: (status, percent) => {
-          showProgress(status, percent);
+          if (isCurrent() && !run.signal.aborted) showProgress(status, percent);
         }
       });
-      isSearchingActive = false;
-      
+      // A stopped or superseded run never applies anything, even if a provider ignored the signal.
+      if (!isCurrent() || run.signal.aborted) throw S.abortError();
+      finishRun(run);
+
       hideProgress();
-      
+
       if (isDialogVisible) {
         close();
-        
+
         // Clear quick search input field when AI search successfully finishes and applies filters
         const searchInput = document.getElementById('search');
         if (searchInput) {
@@ -1357,45 +1473,42 @@
           if (clearBtn) clearBtn.style.display = 'none';
         }
 
+        showWarnings(result);
         if (applyDirectly) {
           if (window.filterManager) {
             window.filterManager.setIR(result.ir);
           }
-        } else {
-          if (global.FilterBuilderModal) {
-            if (result.warnings && result.warnings.length > 0) {
-              const warnText = L('ai.warnings.title', "AI Warnings:\n" + result.warnings.join("\n"), { warnings: result.warnings.join("\n") });
-              if (window.customAlert) {
-                window.customAlert(warnText, L('ai.warnings.dialogTitle', "AI Search Warning"));
-              } else {
-                alert(warnText);
-              }
+        } else if (global.FilterBuilderModal) {
+          localStorage.removeItem('fbDraftFilter');
+          global.FilterBuilderModal.open(result.ir, (newIR) => {
+            if (window.filterManager) {
+              window.filterManager.setIR(newIR);
             }
-            localStorage.removeItem('fbDraftFilter');
-            global.FilterBuilderModal.open(result.ir, (newIR) => {
-              if (window.filterManager) {
-                window.filterManager.setIR(newIR);
-              }
-            });
-          }
+          });
         }
       } else {
         // Dialog is hidden, show background success card
         currentResult = result;
         if (backgroundStatusEl) {
-          backgroundStatusText.textContent = L('ai.bg.completed', "AI Search completed successfully!");
+          const n = warningMessages(result.warnings).length;
+          backgroundStatusText.textContent = n
+            ? L('ai.bg.completedWithWarnings', `AI Search finished with ${n} warning(s).`, { count: n })
+            : L('ai.bg.completed', "AI Search completed successfully!");
           backgroundPercentText.textContent = "100%";
           backgroundProgressFill.style.width = "100%";
-          backgroundStatusEl.querySelector('.ai-bg-footer').style.display = 'flex';
+          setCardButtons('done');
           backgroundStatusEl.style.display = 'flex';
         }
       }
     } catch (e) {
-      isSearchingActive = false;
+      if (!isCurrent()) return;
+      const timedOut = run.timedOut;
+      finishRun(run);
       downloadProgressActive = false;
       hideProgress();
-      
-      if (e.name === 'AbortError') {
+
+      if (S.isAbortError(e) && !timedOut) {
+        // Stopped by the user: back to an editable dialog, card gone, nothing applied.
         backgroundStatusEl.style.display = 'none';
         if (isDialogVisible) {
           textInput.removeAttribute('disabled');
@@ -1403,27 +1516,40 @@
         }
         return;
       }
-      
+
+      let message;
+      if (timedOut) {
+        message = L('ai.search.timeout', 'The AI did not answer in time.');
+      } else if (e && e.name === 'AISearchNoFilterError') {
+        message = [e.message, ...warningMessages(e.warnings)].join('\n');
+      } else {
+        message = L('ai.searchFailed', "Search failed: " + e.message, { error: e.message });
+      }
+
       if (isDialogVisible) {
         textInput.removeAttribute('disabled');
         handleTextInput();
-        showError(L('ai.searchFailed', "Search failed: " + e.message, { error: e.message }));
-      } else {
-        if (backgroundStatusEl) {
-          backgroundStatusText.textContent = L('ai.bg.failed', "AI Search failed: " + e.message, { error: e.message });
-          backgroundPercentText.textContent = L('ai.bg.error', "Error");
-          backgroundProgressFill.style.width = "0%";
-          backgroundStatusEl.style.display = 'flex';
-        }
+        if (timedOut) showTimeoutError();
+        else showError(message);
+      } else if (backgroundStatusEl) {
+        backgroundStatusText.textContent = timedOut ? message : L('ai.bg.failed', "AI Search failed: " + message, { error: message });
+        backgroundPercentText.textContent = L('ai.bg.error', "Error");
+        backgroundProgressFill.style.width = "0%";
+        setCardButtons('failed');
+        backgroundStatusEl.style.display = 'flex';
       }
     }
   }
 
+  function finishRun(run) {
+    run.dispose();
+    if (activeRun === run) activeRun = null;
+    isSearchingActive = false;
+    setSearchingFooter(false);
+  }
+
   function open(initialQuery) {
     initDOM();
-    if (deepResearchToggle) {
-      deepResearchToggle.checked = false;
-    }
     isDialogVisible = true;
     modalEl.style.display = 'flex';
     
@@ -1442,11 +1568,13 @@
     document.getElementById('ai-char-count').textContent = textInput.value.length;
     textInput.removeAttribute('disabled');
     submitBtn.setAttribute('disabled', 'true');
-    hideProgress();
     clearStatus();
+    if (!isSearchingActive) hideProgress();
 
     // If search is currently active, sync the progress display
     if (isSearchingActive) {
+      textInput.setAttribute('disabled', 'true');
+      setSearchingFooter(true);
       showProgress(progressStatus.textContent || L('ai.processing', "Processing..."), parseFloat(progressFill.style.width) / 100);
     }
 
@@ -1519,8 +1647,10 @@
         if (!confirm) return;
       }
 
-      const ir = currentResult.ir;
+      const result = currentResult;
+      const ir = result.ir;
       clearPendingResult();
+      showWarnings(result);
       localStorage.removeItem('fbDraftFilter');
       if (global.FilterBuilderModal) {
         global.FilterBuilderModal.open(ir, (newIR) => {

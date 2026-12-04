@@ -1,7 +1,7 @@
 // Pure kernel of the AI text editor (src/ai/ai-text-editor.js): prompt builders, word diff,
 // test-step / title / acceptance-criteria response parsing, translate language list and a cheap
 // source-language detector. No DOM, no chrome.*, no fetch — loaded by tests/ai.test.js in Node.
-// Loads before ai-text-editor.js; reads no globals.
+// Loads after ai-shared.js (AIShared) and before ai-text-editor.js.
 (function (global) {
   'use strict';
 
@@ -268,41 +268,9 @@
     return original.match(/^\s*/)[0] + result + original.match(/\s*$/)[0];
   }
 
-  // Closes strings/brackets left open by a truncated answer and drops trailing commas.
-  function repairJson(s) {
-    let out = '', inStr = false, esc = false;
-    const stack = [];
-    for (const ch of s) {
-      out += ch;
-      if (inStr) {
-        if (esc) esc = false;
-        else if (ch === '\\') esc = true;
-        else if (ch === '"') inStr = false;
-        continue;
-      }
-      if (ch === '"') inStr = true;
-      else if (ch === '{' || ch === '[') stack.push(ch === '{' ? '}' : ']');
-      else if ((ch === '}' || ch === ']') && stack.length) stack.pop();
-    }
-    if (inStr) out += '"';
-    out = out.replace(/,\s*$/, '');
-    while (stack.length) out += stack.pop();
-    return out.replace(/,(\s*[}\]])/g, '$1');
-  }
-
-  function parseJsonLoose(raw) {
-    let s = String(raw == null ? '' : raw).trim();
-    const fence = s.match(/```(?:json)?\s*([\s\S]*?)(?:```|$)/i);
-    if (fence) s = fence[1].trim();
-    const start = s.search(/[{[]/);
-    if (start < 0) return undefined;
-    s = s.slice(start);
-    try { return JSON.parse(s); } catch (_) { /* fall through */ }
-    const close = s[0] === '{' ? '}' : ']';
-    const end = s.lastIndexOf(close);
-    if (end > 0) { try { return JSON.parse(s.slice(0, end + 1)); } catch (_) { /* fall through */ } }
-    try { return JSON.parse(repairJson(s.replace(/[“”]/g, '"'))); } catch (_) { return undefined; }
-  }
+  // JSON repair is shared with the providers and AI search (ai-shared.js).
+  const Shared = global.AIShared || (typeof require === 'function' ? require('./ai-shared.js') : null);
+  const parseJsonLoose = raw => Shared.parseJsonLoose(raw);
 
   const str = v => (v == null ? '' : typeof v === 'string' ? v : typeof v === 'number' ? String(v) : '').trim();
   const MAX_STEPS = 50;

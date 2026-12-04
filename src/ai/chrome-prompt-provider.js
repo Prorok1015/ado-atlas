@@ -135,50 +135,42 @@
 
     async prompt(systemPrompt, userMessage, options = {}) {
       const api = this._getLanguageModelAPI();
-
       if (!api) throw new Error("AI provider unsupported");
 
-      // For Chrome 131+ Prompt API, passing systemPrompt to create() is the proper way.
-      // We create a fresh session for each search query with its custom prompt.
+      const createOptions = {
+        temperature: options.temperature !== undefined ? options.temperature : 0.2,
+        topK: options.topK !== undefined ? options.topK : 3,
+      };
+      if (options.signal) createOptions.signal = options.signal;
+      const session = await api.create(createOptions);
       try {
-
-        const createOptions = {};
-        if (options.signal) {
-          createOptions.signal = options.signal;
-        }
-        const temp = options.temperature !== undefined ? options.temperature : 0.2;
-        const topK = options.topK !== undefined ? options.topK : 3;
-        if (temp !== undefined && topK !== undefined) {
-          createOptions.temperature = temp;
-          createOptions.topK = topK;
-        }
-        
-        const sessionToUse = await api.create(createOptions);
-        
         const promptOptions = {};
-        if (options.signal) {
-          promptOptions.signal = options.signal;
-        }
+        if (options.signal) promptOptions.signal = options.signal;
         if (options.responseConstraint) {
           promptOptions.responseConstraint = options.responseConstraint;
+          // The prompt already describes the fields; repeating a large enum schema would eat
+          // Nano's small context window.
+          if (options.omitResponseConstraintInput) promptOptions.omitResponseConstraintInput = true;
         }
-        const isJson = systemPrompt && (systemPrompt.toLowerCase().includes("json") || systemPrompt.toLowerCase().includes("classifier") || systemPrompt.toLowerCase().includes("comma-separated") || systemPrompt.toLowerCase().includes("output only"));
-        const fullUserMessage = isJson
+        const lower = (systemPrompt || '').toLowerCase();
+        const legacyJsonWrap = !options.responseConstraint && (lower.includes("json") || lower.includes("classifier") || lower.includes("comma-separated") || lower.includes("output only"));
+        const fullUserMessage = legacyJsonWrap
           ? `System Instructions:\n${systemPrompt}\n\nUser Query: "${userMessage}"\n\nJSON Filter Response:`
-          : `System Instructions:\n${systemPrompt}\n\nUser Query:\n${userMessage}`;
-        const result = await sessionToUse.prompt(fullUserMessage, promptOptions);
-        
-        // Clean up session immediately to avoid memory leaks
-        if (typeof sessionToUse.destroy === 'function') {
-          sessionToUse.destroy();
-        } else if (typeof sessionToUse.close === 'function') {
-          sessionToUse.close();
+          : `System Instructions:\n${systemPrompt}\n\n${userMessage}`;
+        try {
+          return await session.prompt(fullUserMessage, promptOptions);
+        } catch (e) {
+          // Older Chrome builds reject a schema they can't compile; answer unconstrained instead.
+          if (promptOptions.responseConstraint && !global.AIShared.isAbortError(e) && (e.name === 'NotSupportedError' || /constraint|schema/i.test(e.message || ''))) {
+            delete promptOptions.responseConstraint;
+            delete promptOptions.omitResponseConstraintInput;
+            return await session.prompt(fullUserMessage, promptOptions);
+          }
+          throw e;
         }
-
-        return result;
-      } catch (e) {
-        console.error("AI prompt execution failed:", e);
-        throw e;
+      } finally {
+        if (typeof session.destroy === 'function') session.destroy();
+        else if (typeof session.close === 'function') session.close();
       }
     }
 
@@ -212,83 +204,20 @@
     }
 
     async promptJSON(systemPrompt, userMessage, schema, options = {}) {
-      const augmentedPrompt = systemPrompt + "\n\nRespond ONLY with valid JSON matching this schema:\n" + JSON.stringify(schema);
-      const raw = await this.prompt(augmentedPrompt, userMessage, options);
-      
-      try {
-        const extracted = this.extractJSON(raw);
-        return JSON.parse(extracted);
-      } catch (e) {
-        console.warn("Model returned invalid JSON:", e.message);
-        console.warn("Raw response from model was:", raw);
-        console.warn("Attempting auto-repair...");
-        
-        const repairPrompt = `You returned invalid JSON. Please correct it to be valid JSON matching the schema. Do not output any conversational text, only valid JSON.\nSchema: ${JSON.stringify(schema)}\nInvalid JSON: ${raw}`;
-        
-        let repairedRaw = "";
-        try {
-          repairedRaw = await this.prompt(systemPrompt, repairPrompt, options);
-          const repairedExtracted = this.extractJSON(repairedRaw);
-          return JSON.parse(repairedExtracted);
-        } catch (repairError) {
-          console.error("Auto-repair failed. Raw repaired response was:", repairedRaw);
-          throw repairError;
-        }
-      }
+      const S = global.AIShared;
+      const opts = schema ? { ...options, responseConstraint: schema } : options;
+      const raw = await this.prompt(systemPrompt, userMessage, opts);
+      let parsed = S.parseJsonLoose(raw);
+      if (parsed !== undefined) return parsed;
+      console.warn("Model returned invalid JSON, asking once more:", raw);
+      const retry = await this.prompt(systemPrompt + "\n\nYour previous answer was not valid JSON. Return ONLY one valid JSON value, with no other text.", userMessage, opts);
+      parsed = S.parseJsonLoose(retry);
+      if (parsed === undefined) throw new Error("The AI answer was not valid JSON.");
+      return parsed;
     }
 
     extractJSON(text) {
-      if (!text) return "";
-      let json = text.trim();
-      
-      // 1. Try extracting from markdown code block first
-      const codeBlockRegex = /```(?:json)?\s*([\s\S]*?)\s*```/i;
-      const match = json.match(codeBlockRegex);
-      if (match) {
-        json = match[1];
-      }
-      
-      json = json.trim();
-
-      // 2. Find first '{' and last '}' to strip any surrounding conversational text
-      const firstBrace = json.indexOf('{');
-      const lastBrace = json.lastIndexOf('}');
-      if (firstBrace !== -1 && lastBrace !== -1 && lastBrace > firstBrace) {
-        json = json.substring(firstBrace, lastBrace + 1);
-      }
-      
-      json = json.trim();
-
-      // 3. Auto-escape invalid single backslashes in double-quoted string values (e.g. "Project\Sprint 1")
-      let repaired = "";
-      let inQuote = false;
-      for (let i = 0; i < json.length; i++) {
-        const char = json[i];
-        if (char === '"' && (i === 0 || json[i - 1] !== '\\')) {
-          inQuote = !inQuote;
-          repaired += char;
-          continue;
-        }
-        if (inQuote && char === '\\') {
-          const next = json[i + 1] || "";
-          const isEscapedBackslash = next === '\\';
-          const isStandardEscape = '"/bfnrt'.includes(next);
-          const isUnicodeEscape = next === 'u' && /^[0-9a-fA-F]{4}$/.test(json.substring(i + 2, i + 6));
-          
-          if (isEscapedBackslash) {
-            repaired += '\\\\';
-            i++;
-          } else if (isStandardEscape || isUnicodeEscape) {
-            repaired += '\\';
-          } else {
-            repaired += '\\\\';
-          }
-        } else {
-          repaired += char;
-        }
-      }
-      
-      return repaired;
+      return global.AIShared.extractJSON(text);
     }
 
     dispose() {

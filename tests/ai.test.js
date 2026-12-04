@@ -21,10 +21,12 @@ global.window = {
 };
 
 // Load the AI Search Service
+require("../src/ai/ai-shared.js");
 require("../src/ai/ai-provider.js");
 require("../src/ai/chrome-prompt-provider.js");
 require("../src/ai/prompts/search-prompt.js");
 require("../src/ai/prompts/summarize-prompt.js");
+require("../src/ai/ai-search-lib.js");
 require("../src/ai/ai-search-service.js");
 require("../src/ai/ai-summarizer.js");
 require("../src/ai/ai-text-editor.js");
@@ -232,78 +234,144 @@ test("AISearchService.determineReasoningLevel works correctly", () => {
   assert.strictEqual(service.determineReasoningLevel("bugs o tareas"), "thorough"); // logic trigger 'o' -> thorough
 });
 
-test("AISearchService.search executes target pipelines based on reasoningLevel", async () => {
-  const service = global.aiSearchService;
-  
-  // Set up mock provider
-  let mockPromptJSONCalls = [];
-  let mockSessionPrompts = [];
-  let sessionDestroyed = false;
-
-  const mockProvider = {
-    id: "mock-provider",
-    displayName: "Mock Provider",
+// Stub provider: records every call with its signal and answers by prompt kind.
+function makeStubProvider(id, answers = {}) {
+  const calls = [];
+  const answer = (system, user, schema, opts) => {
+    calls.push({ system, user, schema, opts, signal: opts && opts.signal });
+    if (answers.hang) {
+      return new Promise((resolve, reject) => {
+        const s = opts && opts.signal;
+        if (s) s.addEventListener("abort", () => reject(Object.assign(new Error("Aborted"), { name: "AbortError" })));
+      });
+    }
+    if (/field classifier/.test(system)) return answers.fields || ["type", "state"];
+    if (/tag matching/.test(system)) return [];
+    if (/entity resolution/.test(system)) return {};
+    if (/date extraction/.test(system)) return answers.dates || {};
+    if (/query enricher/.test(system)) return "type: Bug";
+    return answers.filter || { where: { logic: "AND", rules: [{ field: "type", op: "=", value: "Bug" }] }, unmatched: [] };
+  };
+  return {
+    id, displayName: id, calls,
     isSupported() { return true; },
     async getAvailability() { return "available"; },
-    async promptJSON(system, user, schema, options) {
-      mockPromptJSONCalls.push({ system, user });
-      return { where: { logic: "AND", rules: [{ field: "type", op: "=", value: "Bug" }] } };
-    },
-    async createSession(system, options) {
-      return {
-        async prompt(message, promptOptions) {
-          mockSessionPrompts.push(message);
-          // Return field list for Turn 1
-          if (message.includes("field classifier")) {
-            return "type, state";
-          }
-          // Return structured text for Turn 2 in Thorough mode
-          if (message.includes("search query enricher")) {
-            return "- type: Bug\n- state: Active";
-          }
-          // Return JSON for JSON Compilation/Direct JSON
-          return `{ "where": { "logic": "AND", "rules": [{ "field": "type", "op": "=", "value": "Bug" }] } }`;
-        },
-        destroy() {
-          sessionDestroyed = true;
-        }
-      };
-    }
+    async prompt(system, user, opts) { return answer(system, user, null, opts); },
+    async promptJSON(system, user, schema, opts) { return answer(system, user, schema, opts); },
   };
+}
 
-  // Temporarily register mock provider at top priority
-  const registry = global.aiProviderRegistry;
-  registry.providers.unshift(mockProvider);
+const FIELDS = [
+  { id: "type", displayName: "Type", type: "string", allowedValues: ["Bug", "Task"], operators: ["=", "<>", "IN", "NOT IN"] },
+  { id: "state", displayName: "State", type: "string", allowedValues: ["New", "Active", "Closed"], operators: ["=", "<>", "IN", "NOT IN"] },
+  { id: "assigned", displayName: "Assigned", type: "user", operators: ["=", "<>", "IN", "NOT IN"] },
+  { id: "createddate", displayName: "Created Date", type: "date", operators: ["=", ">", "<", ">=", "<="] },
+  { id: "title", displayName: "Title", type: "string", operators: ["CONTAINS", "NOT CONTAINS"] },
+  { id: "watermark", displayName: "Watermark", type: "number", operators: ["="], aiNoise: true },
+];
+const CATS = { New: "proposed", Active: "inprogress", Closed: "completed" };
+const categoryOf = s => CATS[s] || null;
 
-  try {
-    // 1. Test Fast mode (should call promptJSON)
-    mockPromptJSONCalls = [];
-    let result = await service.search("my bugs", { reasoningLevel: "fast" });
-    assert.strictEqual(mockPromptJSONCalls.length, 1);
-    assert.strictEqual(result.ir.where.rules[0].rules[0].field, "type");
+async function withFields(fields, fn) {
+  const prev = global.window.api.getFilterFields;
+  global.window.api.getFilterFields = () => fields.map(f => ({ ...f }));
+  try { return await fn(); } finally { global.window.api.getFilterFields = prev; }
+}
 
-    // 2. Test Balanced mode (should create session and run 2 prompts)
-    mockSessionPrompts = [];
-    sessionDestroyed = false;
-    result = await service.search("my bugs", { reasoningLevel: "balanced" });
-    assert.strictEqual(mockSessionPrompts.length, 2);
-    assert.ok(mockSessionPrompts[0].includes("field classifier"));
-    assert.ok(mockSessionPrompts[1].includes("JSON filter"));
-    assert.strictEqual(sessionDestroyed, true);
+test("AISearchService.search: on-device pipelines pass structured output and the run signal to every call", async () => {
+  const service = global.aiSearchService;
+  await withFields(FIELDS, async () => {
+    for (const level of ["fast", "balanced", "thorough"]) {
+      const p = makeStubProvider("chrome-prompt-api", { fields: ["type", "assigned", "createddate"], dates: { createddate: "@today-7...@today" } });
+      const ac = new AbortController();
+      const r = await service.search("my bugs from last week", { provider: p, reasoningLevel: level, signal: ac.signal, categoryOf });
+      assert.ok(r.ir.where.rules[0].rules.length > 0, level);
+      assert.ok(p.calls.length >= 1, level);
+      for (const c of p.calls) {
+        assert.strictEqual(c.signal, ac.signal, `${level}: every call gets the run signal`);
+        assert.ok(!/\$\{\w+\}/.test(c.system) && !/\$\{\w+\}/.test(c.user), `${level}: no unfilled placeholder`);
+        assert.ok(c.user.includes('"my bugs from last week"'), `${level}: query is in the user message`);
+        assert.ok(!/watermark/.test(c.system), `${level}: noise fields are not sent`);
+      }
+      const jsonCalls = p.calls.filter(c => !/query enricher/.test(c.system));
+      assert.ok(jsonCalls.every(c => c.schema), `${level}: every JSON stage is constrained`);
+    }
+  });
+});
 
-    // 3. Test Thorough mode (should create session and run 3 prompts)
-    mockSessionPrompts = [];
-    sessionDestroyed = false;
-    result = await service.search("my bugs", { reasoningLevel: "thorough" });
-    assert.strictEqual(mockSessionPrompts.length, 3);
-    assert.ok(mockSessionPrompts[0].includes("field classifier"));
-    assert.ok(mockSessionPrompts[1].includes("search query enricher"));
-    assert.ok(mockSessionPrompts[2].includes("structured query intent"));
-    assert.strictEqual(sessionDestroyed, true);
-  } finally {
-    // Restore registry
-    registry.providers.shift();
-  }
+test("AISearchService.search: on-device date stage only runs when a date field or date word is involved", async () => {
+  const service = global.aiSearchService;
+  await withFields(FIELDS, async () => {
+    let p = makeStubProvider("chrome-prompt-api", { fields: ["type", "state"] });
+    await service.search("open bugs", { provider: p, reasoningLevel: "balanced", categoryOf });
+    assert.ok(!p.calls.some(c => /date extraction/.test(c.system)), "no date stage without dates");
+    p = makeStubProvider("chrome-prompt-api", { fields: ["type"] });
+    await service.search("bugs from yesterday", { provider: p, reasoningLevel: "balanced", categoryOf });
+    assert.ok(p.calls.some(c => /date extraction/.test(c.system)), "date word triggers the stage");
+    p = makeStubProvider("chrome-prompt-api", { fields: ["createddate"] });
+    await service.search("bugs by creation", { provider: p, reasoningLevel: "balanced", categoryOf });
+    assert.ok(p.calls.some(c => /date extraction/.test(c.system)), "a selected date field triggers the stage");
+  });
+});
+
+test("AISearchService.search: cloud depth makes 1 / 1 / 2 calls, thorough asks for more reasoning", async () => {
+  const service = global.aiSearchService;
+  await withFields(FIELDS, async () => {
+    const counts = {};
+    for (const level of ["fast", "balanced", "thorough"]) {
+      const p = makeStubProvider("custom-cloud-openai");
+      await service.search("open bugs", { provider: p, reasoningLevel: level, categoryOf });
+      counts[level] = p.calls.length;
+      if (level === "thorough") {
+        assert.strictEqual(p.calls[0].opts.reasoning, "high");
+        assert.ok(/review a work item filter/.test(p.calls[1].system));
+        assert.ok(p.calls[1].user.includes("Candidate filter"));
+      }
+      if (level === "fast") assert.ok(!/Output: \{/.test(p.calls[0].system), "fast sends no examples");
+      if (level === "balanced") assert.ok(/Output: \{/.test(p.calls[0].system), "balanced sends examples");
+      assert.ok(p.calls.every(c => c.schema && c.schema.properties.where), "filter schema on every cloud call");
+    }
+    assert.deepStrictEqual(counts, { fast: 1, balanced: 1, thorough: 2 });
+  });
+});
+
+test("AISearchService.search: an abort stops every stage and nothing is returned", async () => {
+  const service = global.aiSearchService;
+  await withFields(FIELDS, async () => {
+    for (const id of ["chrome-prompt-api", "custom-cloud-gemini"]) {
+      const p = makeStubProvider(id, { hang: true });
+      const run = global.AIShared.startRun();
+      const pending = service.search("my bugs", { provider: p, reasoningLevel: "thorough", signal: run.signal, categoryOf });
+      await new Promise(r => setTimeout(r, 10));
+      run.abort();
+      await assert.rejects(pending, e => e.name === "AbortError");
+      assert.ok(p.calls.length >= 1 && p.calls.every(c => c.signal === run.signal && c.signal.aborted), id);
+      run.dispose();
+    }
+    const run = global.AIShared.startRun({ timeoutMs: 20 });
+    const p = makeStubProvider("chrome-prompt-api", { hang: true });
+    await assert.rejects(service.search("my bugs", { provider: p, reasoningLevel: "fast", signal: run.signal, categoryOf }), e => e.name === "AbortError");
+    assert.strictEqual(run.timedOut, true);
+    run.dispose();
+  });
+});
+
+test("AISearchService.search: unresolved values become warnings, never silent filters", async () => {
+  const service = global.aiSearchService;
+  await withFields(FIELDS, async () => {
+    const p = makeStubProvider("chrome-prompt-api", { filter: { where: { logic: "AND", rules: [
+      { field: "state", op: "=", value: "Inactive" }, { field: "type", op: "=", value: "Task" }] }, unmatched: [{ field: "type", text: "widget" }] } });
+    const r = await service.search("inactive tasks", { provider: p, reasoningLevel: "fast", categoryOf });
+    const rules = r.ir.where.rules[0].rules;
+    assert.deepStrictEqual(rules.map(c => c.field), ["type"], "Inactive was not mapped to Active");
+    assert.ok(r.warnings.some(w => w.code === "unknownValue" && w.field === "state" && w.value === "Inactive"));
+    assert.ok(r.warnings.some(w => w.code === "unmatched" && w.value === "widget"));
+    assert.ok(r.warnings.every(w => typeof w.message === "string" && w.message));
+
+    const only = makeStubProvider("chrome-prompt-api", { filter: { where: { logic: "AND", rules: [{ field: "type", op: "=", value: "Epic" }] }, unmatched: [] } });
+    await assert.rejects(service.search("epics", { provider: only, reasoningLevel: "fast", categoryOf }),
+      e => e.name === "AISearchNoFilterError" && e.warnings.length === 1);
+  });
 });
 
 test("AISearchService.normalizeValueDateMacros cleans date macros and range objects", () => {
@@ -712,7 +780,7 @@ function loadCustomCloudProvider() {
   const vm = require("node:vm");
   const fs = require("node:fs");
   const path = require("node:path");
-  const ctx = { URL, AIProvider: class {}, AISession: class {} };
+  const ctx = { URL, AIProvider: class {}, AISession: class {}, AIShared: global.AIShared };
   ctx.globalThis = ctx;
   vm.createContext(ctx);
   vm.runInContext(fs.readFileSync(path.join(__dirname, "../src/ai/custom-cloud-provider.js"), "utf8"), ctx);
@@ -743,7 +811,7 @@ test("CustomCloudProvider always calls the official host, ignoring a stored endp
   await g._callAPI("", [{ role: "user", content: "q" }]);
   assert.deepStrictEqual(calls, [
     "https://api.openai.com/v1/chat/completions",
-    "https://generativelanguage.googleapis.com/v1/models/m:generateContent"
+    "https://generativelanguage.googleapis.com/v1beta/models/m:generateContent"
   ]);
 });
 
@@ -876,6 +944,229 @@ test("AITextEditor menu opens below the anchor, flips above near the bottom, cla
   // too little room on either side: stays inside the viewport
   const tiny = pos({ left: 10, right: 20, top: 90, bottom: 110 }, size, { width: 400, height: 200 });
   assert.ok(tiny.top >= 8 && tiny.top <= 200 - 170 - 8);
+});
+
+const SL = require("../src/ai/ai-search-lib.js");
+const SH = require("../src/ai/ai-shared.js");
+
+test("AISearchLib.resolveValue: exact, synonym, category, spelling, unresolved", () => {
+  const states = ["New", "Active", "Resolved", "Closed", "Removed"];
+  const cats = { New: "proposed", Active: "inprogress", Resolved: "completed", Closed: "completed", Removed: "removed" };
+  const opt = { categoryOf: s => cats[s] || null };
+  assert.deepStrictEqual(SL.resolveValue("closed", states, opt), { status: "exact", value: "Closed" });
+  // the old substring matcher mapped "Inactive" to "Active"
+  assert.strictEqual(SL.resolveValue("Inactive", ["New", "Active", "Closed"], opt).status, "unresolved");
+  assert.strictEqual(SL.resolveValue("Inactive", ["New", "Active", "Closed"]).status, "unresolved");
+  assert.strictEqual(SL.resolveValue("unresolved", states).status, "unresolved");
+  const open = SL.resolveValue("open", states, opt);
+  assert.strictEqual(open.status, "category");
+  assert.deepStrictEqual(open.values, ["New", "Active"]);
+  assert.deepStrictEqual(SL.resolveValue("@done", states, opt).values, ["Resolved", "Closed"]);
+  assert.deepStrictEqual(SL.resolveValue("finished", states, opt).values, ["Resolved", "Closed"]);
+  assert.deepStrictEqual(SL.resolveValue("offen", ["To Do", "Doing", "Done"], { categoryOf: s => ({ "To Do": "proposed", Doing: "inprogress", Done: "completed" })[s] }).values, ["To Do", "Doing"]);
+  // unknown category for a state the backend can't classify still counts as open
+  assert.deepStrictEqual(SL.resolveValue("active", ["Design", "Ready", "Closed"], { categoryOf: s => (s === "Closed" ? "completed" : null) }).values, ["Design", "Ready"]);
+  assert.deepStrictEqual(SL.resolveValue("@removed", ["To Do", "Done"], { categoryOf: s => (s === "Done" ? "completed" : "proposed") }), { status: "unresolved" });
+  assert.deepStrictEqual(SL.resolveValue("bugs", ["Bug", "Task"]), { status: "exact", value: "Bug" });
+  assert.deepStrictEqual(SL.resolveValue("stories", ["User Story", "Task"]), { status: "synonym", value: "User Story" });
+  assert.deepStrictEqual(SL.resolveValue("defect", ["Bug", "Task"]), { status: "synonym", value: "Bug" });
+  assert.strictEqual(SL.resolveValue("Bug", ["Epic", "Issue", "Task", "Test Case"]).status, "unresolved");
+  assert.deepStrictEqual(SL.resolveValue("Epicc", ["Epic", "Issue"]), { status: "spelling", value: "Epic" });
+  assert.deepStrictEqual(SL.resolveValue("Doign", ["To Do", "Doing", "Done"]), { status: "spelling", value: "Doing" });
+  assert.deepStrictEqual(SL.resolveValue("Requirments", ["Requirements", "Design"]), { status: "spelling", value: "Requirements" });
+  assert.strictEqual(SL.resolveValue("Tas", ["Task"]).status, "unresolved", "short words are never fuzzed");
+  assert.deepStrictEqual(SL.resolveValue("Isue", ["Epic", "Issue", "Task"]), { status: "spelling", value: "Issue" });
+  assert.strictEqual(SL.resolveValue("Testing", ["Task", "Test Case"]).suggestion, undefined);
+});
+
+test("AISearchLib.determineReasoningLevel: whole-word logic only", () => {
+  assert.strictEqual(SL.determineReasoningLevel("no-repro bugs"), "balanced");
+  assert.strictEqual(SL.determineReasoningLevel("bugs with no assignee"), "thorough");
+  assert.strictEqual(SL.determineReasoningLevel("not-a-bug tasks"), "balanced");
+  assert.strictEqual(SL.determineReasoningLevel("notes about ordering"), "balanced");
+  assert.strictEqual(SL.determineReasoningLevel("bugs or tasks"), "thorough");
+  assert.strictEqual(SL.determineReasoningLevel("Aufgaben ohne Sprint"), "thorough");
+  assert.strictEqual(SL.determineReasoningLevel("urgent!"), "balanced");
+  assert.strictEqual(SL.determineReasoningLevel("my bugs"), "fast");
+  assert.strictEqual(SL.determineReasoningLevel("closed issues"), "fast");
+});
+
+test("AISearchLib.hasDateWords covers en/de/es/ru and ignores plain queries", () => {
+  for (const q of ["bugs from last week", "created yesterday", "seit gestern erstellt", "tareas de la semana pasada", "задачи за прошлую неделю", "due 2026-12-01"]) {
+    assert.ok(SL.hasDateWords(q), q);
+  }
+  for (const q of ["open bugs", "my tasks in backend", "Aufgaben für Anna", "мои баги"]) {
+    assert.ok(!SL.hasDateWords(q), q);
+  }
+});
+
+test("AISearchLib.localToday uses the local calendar day", () => {
+  assert.strictEqual(SL.localToday(new Date(2026, 0, 2, 0, 30)), "2026-01-02");
+  assert.strictEqual(SL.localToday(new Date(2026, 11, 31, 23, 59)), "2026-12-31");
+  const ann = SL.annotateIterations([
+    { path: "P\\S1", start: "2026-11-01T00:00:00Z", finish: "2026-11-14T00:00:00Z" },
+    { path: "P\\S2", start: "2026-11-15T00:00:00Z", finish: "2026-11-28T00:00:00Z" },
+    { path: "P\\S3", start: "2026-11-29T00:00:00Z", finish: "2026-12-12T00:00:00Z" },
+  ], "2026-11-28");
+  assert.deepStrictEqual(ann, ["P\\S1 (current-1)", "P\\S2 (current)", "P\\S3 (current+1)"]);
+});
+
+test("AISearchService.enrichIR keeps every nested OR group", async () => {
+  const service = global.aiSearchService;
+  const fields = [
+    { id: "type", type: "string", displayName: "Type", allowedValues: ["Bug", "Task"], operators: ["=", "IN"] },
+    { id: "state", type: "string", displayName: "State", allowedValues: ["New", "Closed"], operators: ["=", "IN"] },
+    { id: "title", type: "string", displayName: "Title", operators: ["CONTAINS"] },
+  ];
+  const raw = { where: { logic: "AND", rules: [
+    { field: "title", op: "CONTAINS", value: "login" },
+    { logic: "OR", rules: [{ field: "type", op: "=", value: "Bug" }, { field: "type", op: "=", value: "Task" }] },
+    { logic: "OR", rules: [{ field: "state", op: "=", value: "New" }, { field: "state", op: "=", value: "Closed" }] },
+  ] } };
+  const out = await service.enrichIR(raw, fields, [], { categoryOf: () => null });
+  assert.strictEqual(out.rules.length, 4);
+  const combos = out.rules.map(c => c.rules.map(r => r.value).join("|")).sort();
+  assert.deepStrictEqual(combos, ["login|Bug|Closed", "login|Bug|New", "login|Task|Closed", "login|Task|New"]);
+  const ids = out.rules.flatMap(c => c.rules.map(r => r.id));
+  assert.strictEqual(new Set(ids).size, ids.length, "every condition copy has its own id");
+});
+
+test("AISearchService.enrichIR: state categories, object dates, unknown fields", async () => {
+  const service = global.aiSearchService;
+  const fields = [
+    { id: "state", type: "string", displayName: "State", allowedValues: ["To Do", "Doing", "Done"], operators: ["=", "<>", "IN", "NOT IN"] },
+    { id: "createddate", type: "date", displayName: "Created Date", operators: ["=", ">="] },
+  ];
+  const cats = { "To Do": "proposed", Doing: "inprogress", Done: "completed" };
+  const warnings = [];
+  const out = await service.enrichIR({ where: { logic: "AND", rules: [
+    { field: "state", op: "=", value: "@open" },
+    { field: "severity", op: "=", value: "1" },
+  ] } }, fields, warnings, { categoryOf: s => cats[s], matchedDates: { createddate: { start: "@today-7", end: "@today" } } });
+  const rules = out.rules[0].rules;
+  assert.deepStrictEqual(rules.find(r => r.field === "state"), { id: rules.find(r => r.field === "state").id, kind: "condition", field: "state", op: "IN", value: ["To Do", "Doing"] });
+  const d = rules.find(r => r.field === "createddate");
+  assert.strictEqual(d.op, "RANGE");
+  assert.strictEqual(d.value, "@today-7...@today");
+  assert.deepStrictEqual(warnings.map(w => w.code), ["unknownField"]);
+  const neg = await service.enrichIR({ where: { logic: "AND", rules: [{ field: "state", op: "<>", value: "done" }] } }, fields, [], { categoryOf: s => cats[s] });
+  assert.deepStrictEqual([neg.rules[0].rules[0].op, neg.rules[0].rules[0].value], ["<>", "Done"]);
+});
+
+test("AISearchLib.buildFilterSchema: per-field enums, strict-mode shape, unmatched escape", () => {
+  const schema = SL.buildFilterSchema([
+    { id: "type", type: "string", allowedValues: ["Epic", "Issue"], operators: ["=", "IN"] },
+    { id: "state", type: "string", allowedValues: ["To Do", "Done"], operators: ["=", "IN"] },
+    { id: "iteration", type: "tree", allowedValues: ["P\\S1 (current)", "P\\S2 (current+1)"], operators: ["=", "UNDER"] },
+    { id: "createddate", type: "date", operators: [">="] },
+    { id: "priority", type: "number", allowedValues: ["1", "2"], operators: ["="] },
+  ]);
+  assert.deepStrictEqual(schema.required, ["where", "unmatched"]);
+  const variants = schema.properties.where.properties.rules.items.anyOf;
+  assert.strictEqual(variants.length, 6, "5 field rules + 1 group");
+  const byField = id => variants.find(v => v.properties.field && v.properties.field.enum && v.properties.field.enum[0] === id);
+  assert.deepStrictEqual(byField("type").properties.value.anyOf[0].enum, ["Epic", "Issue"]);
+  assert.ok(byField("state").properties.value.anyOf[0].enum.includes("@open"));
+  assert.ok(byField("iteration").properties.value.anyOf[0].enum.includes("P\\S1"), "annotations stripped");
+  assert.ok(byField("createddate").properties.op.enum.includes("RANGE"));
+  assert.deepStrictEqual(byField("priority").properties.value.anyOf[0], { type: "number" });
+  // OpenAI strict mode: every object closes additionalProperties and requires all its properties
+  (function walk(n) {
+    if (!n || typeof n !== "object") return;
+    if (n.type === "object" && n.properties) {
+      assert.strictEqual(n.additionalProperties, false);
+      assert.deepStrictEqual([...n.required].sort(), Object.keys(n.properties).sort());
+    }
+    Object.values(n).forEach(walk);
+  })(schema);
+  assert.deepStrictEqual(SL.buildFieldSelectSchema(["type", "state"]), { type: "array", items: { type: "string", enum: ["type", "state"] } });
+});
+
+test("Search prompt templates fill completely; a missing value throws", () => {
+  const vars = { fieldsSchema: "- type", extraContext: "", today: "2026-12-04", examples: "x", selectedFieldsSchema: "- type", resolvedContext: "",
+    exampleQuery: "q", exampleType: "Epic", fields_list: "type: Type", tagsList: "a", assigneesList: "b", dateFields: "createddate" };
+  for (const k of ["SEARCH_SYSTEM_PROMPT_TEMPLATE", "SEARCH_SELECT_FIELDS_PROMPT", "SEARCH_DIRECT_JSON_PROMPT", "SEARCH_ENRICH_INTENT_PROMPT",
+    "SEARCH_COMPILE_JSON_PROMPT", "SEARCH_VERIFY_PROMPT", "SEARCH_MATCH_TAGS_PROMPT", "SEARCH_MATCH_ASSIGNEES_PROMPT", "SEARCH_MATCH_DATES_PROMPT"]) {
+    const out = SL.fillTemplate(global[k], vars);
+    assert.ok(!/\$\{/.test(out), k);
+    assert.ok(!/Query: "\$\{query\}"/.test(global[k]), k + " has no query placeholder");
+  }
+  assert.throws(() => SL.fillTemplate("a ${b} ${c}", { b: 1 }), /\$\{c\}/);
+  const ex = SL.buildExamples([{ id: "type", allowedValues: ["Epic", "Issue"] }, { id: "state", allowedValues: ["To Do", "Done"] }, { id: "assigned" }, { id: "createddate" }],
+    s => (s === "Done" ? "completed" : "proposed"));
+  assert.ok(/"Epic"/.test(ex) && /"Done"/.test(ex) && /@open/.test(ex));
+  assert.ok(!/"Bug"|"Active"|"Closed"/.test(ex), "no values the project lacks");
+});
+
+test("AIShared JSON repair: fences, prose, comments, single quotes, trailing commas, truncation", () => {
+  assert.deepStrictEqual(SH.parseJsonLoose('Sure!\n```json\n{"a": [1, 2,],}\n```'), { a: [1, 2] });
+  assert.deepStrictEqual(SH.parseJsonLoose("{'a': 'it\\'s', // note\n 'b': \"x\"}"), { a: "it's", b: "x" });
+  assert.deepStrictEqual(SH.parseJsonLoose('{"where": {"rules": [{"field": "title", "value": "inv'), { where: { rules: [{ field: "title", value: "inv" }] } });
+  assert.deepStrictEqual(SH.parseJsonLoose('{"p": "Proj\\Sprint 1"} trailing {"x":1}'), { p: "Proj\\Sprint 1" });
+  assert.deepStrictEqual(SH.parseJsonLoose('{"u": "https://x.y/z"}'), { u: "https://x.y/z" });
+  assert.strictEqual(SH.parseJsonLoose("no json here"), undefined);
+  assert.strictEqual(SH.extractJSON("nothing"), "");
+});
+
+test("CustomCloudProvider: structured output shapes, reasoning models, fallback and JSON repair", async () => {
+  const P = loadCustomCloudProvider();
+  const schema = SL.buildFilterSchema([{ id: "type", type: "string", allowedValues: ["Epic"], operators: ["="] }]);
+  const bodies = [];
+  const okOpenAI = content => ({ ok: true, json: async () => ({ choices: [{ message: { content } }] }) });
+
+  const o = new P("o", "O", { providerType: "openai", apiKey: "k", modelName: "o3-mini" });
+  o._fetch = async (url, init) => { bodies.push(JSON.parse(init.body)); return okOpenAI('{"where":{"logic":"AND","rules":[]},"unmatched":[]}'); };
+  await o.promptJSON("sys", "q", schema, { reasoning: "high", temperature: 0.2, schemaName: "work_item_filter" });
+  let b = bodies.pop();
+  assert.strictEqual("temperature" in b, false, "o-series rejects temperature");
+  assert.strictEqual(b.reasoning_effort, "high");
+  assert.deepStrictEqual(b.response_format, { type: "json_schema", json_schema: { name: "work_item_filter", schema, strict: true } });
+
+  const g4 = new P("g", "G", { providerType: "openai", apiKey: "k", modelName: "gpt-4o-mini" });
+  g4._fetch = async (url, init) => { bodies.push(JSON.parse(init.body)); return okOpenAI("{}"); };
+  await g4.prompt("sys", "q", { reasoning: "high" });
+  b = bodies.pop();
+  assert.strictEqual(b.temperature, 0.2);
+  assert.strictEqual("reasoning_effort" in b, false);
+  assert.strictEqual("response_format" in b, false);
+
+  // Gemini: responseSchema without additionalProperties, thinking budget on 2.5, fallback on 400
+  const gm = new P("gm", "GM", { providerType: "gemini", apiKey: "k", modelName: "gemini-2.5-flash" });
+  let reject = true;
+  gm._fetch = async (url, init) => {
+    const body = JSON.parse(init.body);
+    bodies.push(body);
+    if (reject && body.generationConfig.responseSchema) { reject = false; return { ok: false, status: 400, text: async () => "Invalid JSON payload received. Unknown name \"responseSchema\"" }; }
+    return { ok: true, json: async () => ({ candidates: [{ content: { parts: [{ text: "thinking...", thought: true }, { text: "```json\n{\"where\":{\"logic\":\"AND\",\"rules\":[],},\"unmatched\":[]}\n```" }] } }] }) };
+  };
+  const res = await gm.promptJSON("sys", "q", schema, { reasoning: "high" });
+  assert.deepStrictEqual(res, { where: { logic: "AND", rules: [] }, unmatched: [] });
+  const [first, second] = bodies.splice(-2);
+  assert.strictEqual(first.generationConfig.responseMimeType, "application/json");
+  assert.ok(!JSON.stringify(first.generationConfig.responseSchema).includes("additionalProperties"));
+  assert.deepStrictEqual(first.generationConfig.thinkingConfig, { thinkingBudget: 4096 });
+  assert.strictEqual(second.generationConfig.responseSchema, undefined, "retried without the schema");
+
+  // invalid JSON → exactly one retry that shows the model its broken answer
+  const bad = new P("b", "B", { providerType: "openai", apiKey: "k", modelName: "gpt-4o" });
+  const answers = ["I cannot do that", '{"ok": true}'];
+  bad._fetch = async (url, init) => { bodies.push(JSON.parse(init.body)); return okOpenAI(answers.shift()); };
+  assert.deepStrictEqual(await bad.promptJSON("sys", "q", null, {}), { ok: true });
+  const retry = bodies.pop();
+  assert.strictEqual(retry.messages[2].content, "I cannot do that");
+  assert.ok(/not valid JSON/.test(retry.messages[3].content));
+});
+
+test("AIShared.confirmCloudUse asks only for cloud providers", async () => {
+  const asked = [];
+  global.checkAiCloudConsent = async p => { asked.push(p.id); return false; };
+  try {
+    assert.strictEqual(await SH.confirmCloudUse({ id: "chrome-prompt-api" }), true);
+    assert.strictEqual(await SH.confirmCloudUse({ id: "custom-cloud-openai" }), false);
+    assert.deepStrictEqual(asked, ["custom-cloud-openai"]);
+  } finally {
+    delete global.checkAiCloudConsent;
+  }
 });
 
 (async () => {

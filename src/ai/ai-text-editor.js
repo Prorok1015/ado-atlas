@@ -2,7 +2,7 @@
 // Ctrl/Cmd+J), the translate submenu, the "set up AI" card, and the inline suggestion card that
 // shows a result before anything is written (edit / acceptance criteria / test steps / titles).
 // Pure logic lives in ai-edit-lib.js (AIEditLib). Reads at call time: aiProviderRegistry,
-// LayerManager, AISettingsDialog, checkAiCloudConsent, AdoLib, App.state/App.prefs/App.backend,
+// LayerManager, AISettingsDialog, AIShared (consent, runs), AdoLib, App.state/App.prefs/App.backend,
 // api, typeList, canCreateItem, setStatus, withLoad, refresh, openItem,
 // denyOnForbidden. Loads after ai-edit-lib.js and the providers.
 (function (global) {
@@ -640,7 +640,7 @@
     if (!card) return;
     const c = card;
     card = null;
-    if (c.run) c.run.controller.abort();
+    if (c.run) c.run.abort();
     clearInterval(c.timer);
     const hadFocus = c.el.contains(document.activeElement);
     c.el.remove();
@@ -671,9 +671,8 @@
   }
 
   async function runCard(c) {
-    if (c.run) c.run.controller.abort();
-    const controller = new AbortController();
-    const myRun = { controller, timedOut: false };
+    if (c.run) c.run.abort();
+    const myRun = global.AIShared.startRun();
     c.run = myRun;
     c.result = '';
     renderRunning(c);
@@ -686,11 +685,9 @@
         renderError(c, L('ai.editor.setup.title', 'Choose an AI model to use these actions'));
         return;
       }
-      if (window.checkAiCloudConsent) {
-        const ok = await window.checkAiCloudConsent(ai);
-        if (card !== c || c.run !== myRun) return;
-        if (!ok) { discardCard(true); return; }
-      }
+      const ok = await global.AIShared.confirmCloudUse(ai);
+      if (card !== c || c.run !== myRun) return;
+      if (!ok) { discardCard(true); return; }
       c.ai = ai;
       c.startedAt = Date.now();
       c.endedAt = 0;
@@ -698,8 +695,8 @@
       c.timer = setInterval(() => tickClock(c), 100);
       tickClock(c);
       const req = buildRequest(c);
-      const timer = setTimeout(() => { myRun.timedOut = true; controller.abort(); }, TIMEOUT_MS);
-      const opts = { signal: controller.signal, temperature: c.attempt > 0 ? 0.7 : 0.2 };
+      const timer = setTimeout(() => { myRun.timedOut = true; myRun.abort(); }, TIMEOUT_MS);
+      const opts = { signal: myRun.signal, temperature: c.attempt > 0 ? 0.7 : 0.2 };
       if (req.schema) opts.responseConstraint = req.schema;
       let raw;
       try {
