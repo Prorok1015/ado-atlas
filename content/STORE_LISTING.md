@@ -59,6 +59,7 @@ AI (optional, beta) — Chrome's on-device model or your own OpenAI / Gemini key
   one click, and refine.
 • AI editor: fix grammar, make professional, shorten, expand, translate, or
   type your own instruction — always previewed before replacing.
+• AI summary of a work item with its discussion, right in the side panel.
 • Write test steps from a story (creates a linked test case), write acceptance
   criteria, rewrite as a user story, suggest a title.
 
