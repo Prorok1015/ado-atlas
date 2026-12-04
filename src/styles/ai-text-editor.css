@@ -1,4 +1,5 @@
-/* AI text editor: menu, translate submenu, set-up card, inline suggestion card (ai-text-editor.js). */
+/* AI text editor: menu, translate submenu, set-up card, inline suggestion card (ai-text-editor.js),
+   and the work item summary card at the top of the side panel (ai-summarizer.js). */
 
 :root {
   --ai-accent: #a855f7;
@@ -433,3 +434,55 @@ body.light {
   0% { transform: scale(0); }
   100% { transform: scale(1); }
 }
+
+/* ---- Work item summary card (side panel) ---- */
+#s_ai_summarize { color: var(--ai-accent); }
+#s_ai_summarize.on { background: var(--sel); border-color: var(--ai-accent); }
+.ai-card.ai-sum { margin-top: 0; flex: none; background: var(--panel2); box-shadow: none; }
+.ai-sum .ai-card-h { flex-wrap: nowrap; }
+.ai-sum .ai-card-r { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; }
+.ai-sum .ai-card-t { flex: none; }
+.ai-sum-x {
+  flex: none;
+  display: flex;
+  background: none;
+  border: 0;
+  padding: 2px;
+  margin: -2px -4px -2px 0;
+  border-radius: 4px;
+  color: var(--muted);
+  cursor: pointer;
+}
+.ai-sum-x:hover, .ai-sum-x:focus-visible { color: var(--txt); background: var(--panel); outline: none; }
+.ai-sum-stale {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  align-items: baseline;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--line);
+  font-size: 11px;
+  color: var(--muted);
+}
+.ai-sum-stale[hidden] { display: none; }
+.ai-sum-stale .ai-link { margin-left: 0; font-size: 11px; }
+.ai-sum.stale .ai-sum-b { opacity: 0.6; }
+.ai-sum-b { font-size: 12.5px; line-height: 1.55; overflow-wrap: anywhere; }
+.ai-sum-b:empty { display: none; }
+.ai-sum-sec + .ai-sum-sec { margin-top: 10px; }
+.ai-sum-lbl {
+  font-size: 10px;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  margin-bottom: 3px;
+}
+.ai-sum-p p, .ai-sum-ul p { margin: 0; display: inline; }
+.ai-sum-ul { margin: 0; padding-left: 18px; }
+.ai-sum-ul li { margin: 2px 0; }
+.ai-sum-b code { font-size: 11.5px; }
+.ai-sum-muted { color: var(--muted); }
+.ai-sum-f { justify-content: space-between; }
+.ai-sum-f[hidden] { display: none; }
+.ai-sum-meta { min-width: 0; color: var(--muted); font-size: 11px; overflow-wrap: anywhere; }
+.ai-sum-btns { display: flex; gap: 6px; margin-left: auto; }

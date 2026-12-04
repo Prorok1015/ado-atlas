@@ -1,7 +1,8 @@
-// Pure kernel of the AI text editor (src/ai/ai-text-editor.js): prompt builders, word diff,
-// test-step / title / acceptance-criteria response parsing, translate language list and a cheap
-// source-language detector. No DOM, no chrome.*, no fetch — loaded by tests/ai.test.js in Node.
-// Loads after ai-shared.js (AIShared) and before ai-text-editor.js.
+// Pure kernel of the AI text editor (src/ai/ai-text-editor.js) and the work item summary
+// (src/ai/ai-summarizer.js): prompt builders, word diff, test-step / title / acceptance-criteria /
+// summary response parsing, translate language list and a cheap source-language detector.
+// No DOM, no chrome.*, no fetch — loaded by tests/ai.test.js in Node.
+// Loads after ai-shared.js (AIShared) and before ai-text-editor.js and ai-summarizer.js.
 (function (global) {
   'use strict';
 
@@ -253,6 +254,130 @@
     return { system, user: itemBlocks(item, nonce, ['title', 'desc', 'ac']) };
   }
 
+  // ---- Work item summary --------------------------------------------------------------------
+  // Input caps in characters: Nano's context window is small, cloud models take far more.
+  const SUMMARY_BUDGET_ON_DEVICE = 6000;
+  const SUMMARY_BUDGET_CLOUD = 20000;
+  const SUMMARY_SECTIONS = ['summary', 'key', 'discussion', 'next'];
+  const SUMMARY_MARKERS = { SUMMARY: 'summary', KEY: 'key', DISCUSSION: 'discussion', NEXT: 'next' };
+
+  // English name of a UI language for the model; pseudo and unknown codes are English.
+  function languageName(code) {
+    const c = String(code || '').trim();
+    if (!c || c === 'pseudo' || /^en\b/i.test(c)) return 'English';
+    const known = LANGUAGES.find(l => l.code === c.toLowerCase());
+    if (known) return known.english;
+    try {
+      const name = new Intl.DisplayNames(['en'], { type: 'language' }).of(c);
+      if (name && name.toLowerCase() !== c.toLowerCase()) return name;
+    } catch (_) { /* invalid tag */ }
+    return 'English';
+  }
+
+  function clip(text, max) {
+    const s = String(text == null ? '' : text).trim();
+    if (s.length <= max) return s;
+    return s.slice(0, Math.max(0, max - 14)).trimEnd() + ' …[truncated]';
+  }
+
+  // Fits the item into `budget` characters. Title/type/state always go in; the description comes
+  // next (cut when huge), then acceptance criteria, then comments newest first until the budget
+  // runs out. item.comments must be newest first: [{ by, text }].
+  function fitSummaryInput(item, budget) {
+    const comments = (item.comments || []).filter(c => c && String(c.text || '').trim());
+    const head = [`Title: ${String(item.title || '').trim()}`, `Type: ${item.type || 'Work Item'}`, `State: ${item.state || 'unknown'}`].join('\n');
+    let left = budget - head.length;
+    const ac0 = String(item.ac || '').trim();
+    const desc = clip(item.desc, ac0 || comments.length ? Math.floor(left * 0.6) : left);
+    left -= desc.length;
+    const ac = clip(ac0, comments.length ? Math.floor(left * 0.5) : left);
+    left -= ac.length;
+    const perComment = Math.max(300, Math.floor(budget / 6));
+    const kept = [];
+    for (const c of comments) {
+      const line = `${String(c.by || 'Unknown').trim() || 'Unknown'}: ${clip(String(c.text).replace(/\s*\n\s*/g, ' '), perComment)}`;
+      if (line.length + 1 > left) break;
+      kept.push(line);
+      left -= line.length + 1;
+    }
+    return { head, desc, ac, comments: kept, omitted: comments.length - kept.length, total: comments.length };
+  }
+
+  // item: { title, type, state, desc, ac, comments: [{ by, text }] newest first } as plain text.
+  // opts: { nonce, lang (UI language code), budget }.
+  function buildSummaryPrompt(item, opts = {}) {
+    const nonce = opts.nonce || 'x';
+    const fit = fitSummaryInput(item || {}, opts.budget || SUMMARY_BUDGET_CLOUD);
+    const lang = languageName(opts.lang);
+    const parts = [
+      'Summarize the Azure DevOps work item in the data blocks below for a teammate who has not read it.',
+      `Write the summary in ${lang}.`,
+      'Structure the answer with these section markers, each alone on its own line, in this order. Keep the markers in English exactly as written, including the square brackets:',
+      '[SUMMARY] followed by one or two sentences: what the item is about and why it matters.',
+      '[KEY] followed by 2 to 6 lines starting with "- ": the requirements, expected outcome, symptoms or other key details.',
+    ];
+    if (fit.comments.length) parts.push('[DISCUSSION] followed by lines starting with "- ": what the comments decided, found, debated or asked.');
+    else parts.push('There are no comments, so leave out the [DISCUSSION] section.');
+    parts.push(
+      '[NEXT] followed by lines starting with "- ": next steps, open questions or blockers, but only when the item or its comments actually mention them; otherwise leave the whole [NEXT] section out.',
+      'Never invent facts and never fill a section with placeholders such as "none" or "N/A": leave the section out instead. No headings, no bold section titles and no text before the first marker.',
+    );
+    if (fit.omitted) parts.push(`Only the ${fit.comments.length} most recent of ${fit.total} comments are included; older comments were omitted.`);
+    if (fit.desc.endsWith('…[truncated]') || fit.ac.endsWith('…[truncated]')) parts.push('Text marked "…[truncated]" was cut for length.');
+    parts.push(guard(nonce));
+    const blocks = [block(fit.head, nonce, 'work item')];
+    blocks.push(block(fit.desc || '(no description)', nonce, 'description'));
+    if (fit.ac) blocks.push(block(fit.ac, nonce, 'acceptance criteria'));
+    if (fit.comments.length) blocks.push(block(fit.comments.join('\n'), nonce, 'comments, newest first'));
+    return { system: parts.join(' '), user: blocks.join('\n'), included: fit.comments.length, omitted: fit.omitted };
+  }
+
+  const MARKER_RE = /^\s*(?:#{1,6}\s*)?(?:\*\*)?\s*\[\s*(SUMMARY|KEY|DISCUSSION|NEXT)\s*\]\s*(?:\*\*)?\s*:?\s*(.*)$/i;
+  const PLACEHOLDER_RE = /^(?:none|n\/a|na|nothing|no comments?|not mentioned|нет|ничего|keine|nichts|ninguno|ninguna|nada|-|—|–)[.!]?$/i;
+  const BULLET_RE = /^\s*(?:[-*+•]|\d+[.)])\s+/;
+
+  // { summary: string, key: [], discussion: [], next: [] } from the marked-up answer. Text before
+  // the first marker counts as the summary, so an answer that ignored the markers still shows.
+  // partial: the answer is still streaming, so a trailing half-written marker is held back.
+  // hasComments: false drops a discussion section the model made up.
+  function parseSummary(raw, opts = {}) {
+    let lines = String(raw == null ? '' : raw).replace(/\r\n?/g, '\n').split('\n');
+    if (opts.partial && lines.length && /^\s*(?:#{1,6}\s*)?(?:\*\*)?\s*\[[A-Za-z\s]*$/.test(lines[lines.length - 1])) lines = lines.slice(0, -1);
+    const buckets = { summary: [], key: [], discussion: [], next: [] };
+    let cur = 'summary';
+    for (const line of lines) {
+      const m = line.match(MARKER_RE);
+      if (m) {
+        cur = SUMMARY_MARKERS[m[1].toUpperCase()];
+        if (m[2].trim()) buckets[cur].push(m[2]);
+        continue;
+      }
+      if (/^\s*```/.test(line)) continue;
+      buckets[cur].push(line);
+    }
+    const items = list => list.map(l => l.replace(BULLET_RE, '').trim()).filter(l => l && !PLACEHOLDER_RE.test(l));
+    return {
+      summary: items(buckets.summary).join(' '),
+      key: items(buckets.key),
+      discussion: opts.hasComments === false ? [] : items(buckets.discussion),
+      next: items(buckets.next),
+    };
+  }
+
+  function summaryIsEmpty(s) {
+    return !s || (!s.summary && SUMMARY_SECTIONS.slice(1).every(k => !s[k] || !s[k].length));
+  }
+
+  // Markdown for the clipboard; labels: { summary, key, discussion, next } already localized.
+  function summaryToMarkdown(s, labels) {
+    const out = [];
+    for (const k of SUMMARY_SECTIONS) {
+      if (k === 'summary' ? !s.summary : !(s[k] && s[k].length)) continue;
+      out.push(`**${labels[k]}**\n` + (k === 'summary' ? s.summary : s[k].map(x => `- ${x}`).join('\n')));
+    }
+    return out.join('\n\n');
+  }
+
   // ---- Response parsing ---------------------------------------------------------------------
   function cleanResult(res) {
     let t = String(res == null ? '' : res).trim();
@@ -356,9 +481,10 @@
   const TEST_CASE_TYPE = 'Test Case';
   const TEST_SOURCE_TYPES = ['Issue', 'User Story', 'Product Backlog Item', 'Requirement', 'Feature', 'Bug'];
 
-  function canWriteTestSteps(type) {
+  function isStoryType(type) {
     return TEST_SOURCE_TYPES.includes(type);
   }
+  const canWriteTestSteps = isStoryType;
 
   // Most-recent-first list of unique entries, capped.
   function pushRecent(list, value, max = 5) {
@@ -372,8 +498,10 @@
     LANGUAGES, language, filterLanguages, detectLanguage,
     wordDiff,
     EDIT_MODES, buildEditPrompt, buildAcceptancePrompt, buildTestStepsPrompt, buildTitlePrompt, TEST_STEPS_SCHEMA,
+    SUMMARY_BUDGET_ON_DEVICE, SUMMARY_BUDGET_CLOUD, SUMMARY_SECTIONS, languageName, fitSummaryInput, buildSummaryPrompt,
+    parseSummary, summaryIsEmpty, summaryToMarkdown,
     cleanResult, preserveWhitespace, parseJsonLoose, parseTestStepsResponse, parseTitleOptions, formatCriteria, stepsToMarkdownTable,
-    TEST_CASE_TYPE, TEST_SOURCE_TYPES, canWriteTestSteps, pushRecent,
+    TEST_CASE_TYPE, TEST_SOURCE_TYPES, canWriteTestSteps, isStoryType, pushRecent,
   };
 
   global.AIEditLib = AIEditLib;

@@ -1,5 +1,5 @@
 /* AI search dialog, background card and applied strip (ai-search-dialog.js), AI settings dialog
-   (ai-settings-dialog.js), the summary modal/popover (ai-summarizer.js) and the BETA badges.
+   (ai-settings-dialog.js) and the BETA badges.
    Surfaces/text/borders are theme tokens; --ai-accent comes from ai-text-editor.css. */
 
 :root {
@@ -430,55 +430,3 @@ body.light {
   margin-left: 0.462rem;
   vertical-align: middle;
 }
-
-/* ---- AI summary modal + hover popover (ai-summarizer.js) ---- */
-.ai-modal-overlay {
-  position: absolute;
-  inset: 0;
-  background: var(--ais-backdrop);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 5000;
-}
-.ai-modal-card {
-  position: relative;
-  z-index: 1;
-  background: var(--panel);
-  color: var(--txt);
-  border: 1px solid var(--line);
-  border-radius: 0.923rem;
-  width: 55.385rem;
-  max-width: 90vw;
-  box-shadow: var(--ais-shadow);
-  display: flex;
-  flex-direction: column;
-  box-sizing: border-box;
-  overflow: hidden;
-}
-.ai-modal-header { display: flex; justify-content: space-between; align-items: center; padding: 1.231rem 1.538rem; border-bottom: 1px solid var(--line); }
-.ai-modal-title { margin: 0; font-size: 1.25rem; font-weight: 600; display: flex; align-items: center; gap: 0.615rem; color: var(--txt); }
-.ai-modal-close { background: none; border: none; color: var(--muted); font-size: 1.5rem; cursor: pointer; padding: 0.308rem; line-height: 1; display: flex; align-items: center; justify-content: center; }
-.ai-modal-close:hover { color: var(--txt); }
-.ai-modal-body { padding: 1.538rem; display: flex; flex-direction: column; gap: 1.231rem; }
-.ai-modal-footer { display: flex; justify-content: flex-end; gap: 0.923rem; padding: 1.231rem 1.538rem; border-top: 1px solid var(--line); background: var(--panel2); }
-
-.ai-summary-hover-popover {
-  position: fixed;
-  width: 24.615rem;
-  max-height: 19.231rem;
-  background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: 0.769rem;
-  box-shadow: var(--ais-shadow);
-  padding: 0.923rem;
-  z-index: 20100;
-  box-sizing: border-box;
-  overflow-y: auto;
-  color: var(--txt);
-  font-size: 0.85rem;
-  line-height: 1.45;
-}
-.ai-summary-hover-popover h1, .ai-summary-hover-popover h2,
-.ai-summary-hover-popover h3, .ai-summary-hover-popover h4 { color: var(--ai-accent); margin-top: 0; margin-bottom: 0.462rem; font-size: 0.95rem; }
-.ai-summary-hover-popover ul, .ai-summary-hover-popover ol { margin: 0.462rem 0; padding-left: 1.538rem; }

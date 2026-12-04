@@ -269,6 +269,7 @@ async function closePanel(force){
   if(!force&&dirty()&&!await customConfirm(window.i18n.t('editor.discardConfirm'), window.i18n.t('editor.discardTitle')))return;
   document.querySelectorAll('.sidebar-backdrop, .activity-backdrop, .editor-backdrop').forEach(el => el.remove());
   parentEditor.close();App.deps.depBlockedByPicker.close();App.deps.depBlocksPicker.close();closeMention();
+  if(window.AISummarizer)AISummarizer.close();
   if($('side').classList.contains('fullscreen'))toggleFullscreen(false);   // restore inline width before hiding
   $('side').classList.add('hidden');
   $('resizer').style.display='none';App.state.cur=null;App.state.orig={};
@@ -648,6 +649,7 @@ async function openItem(id){
   atchState.list=[];atchState.uploading=0;renderAttachments();
   depsState.blockedBy=[];depsState.blocks=[];App.deps.renderDeps();
   parentEditor.close();App.deps.depBlockedByPicker.close();App.deps.depBlocksPicker.close();   // popovers belong to the previous item
+  if(window.AISummarizer)AISummarizer.onItemOpen(id);
   
   // Clear all custom field elements from the sidebar root and reset state
   document.querySelectorAll('#side .sgroup[data-sg^="cust:"]').forEach(el => el.remove());

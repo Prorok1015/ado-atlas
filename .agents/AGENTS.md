@@ -59,7 +59,7 @@ el.innerHTML = AdoLib.mdToHtml(modelOutput, { allowImages: false });
 > There is no XSS here, which is exactly why it was nearly missed.
 
 Rule: **any** channel that renders model output must pass `{ allowImages: false }`. Use the
-`renderAiMarkdown()` helper in `ai-summarizer.js` as the pattern. A summary never needs images.
+`renderInline()` helper in `ai-summarizer.js` as the pattern. A summary never needs images.
 
 If you ever add `img-src` to the CSP, this rule still stands — defense in depth, not either/or.
 
