@@ -1,12 +1,12 @@
 # Chrome Web Store listing — copy & answers
 
 Paste these into the Web Store Developer Dashboard. The privacy/homepage URLs
-below assume GitHub Pages is served from this repo's `docs/` folder at
-`https://prorok1015.github.io/ado-atlas/` (see PUBLISHING.md, Phase 2). **If your
-GitHub username or repo name differs, update the URLs accordingly.**
+assume GitHub Pages is served from this repo's `docs/` folder at
+`https://prorok1015.github.io/ado-atlas/` (see PUBLISHING.md, Phase 2).
 
 - **Homepage URL:** `https://prorok1015.github.io/ado-atlas/`
 - **Privacy policy URL:** `https://prorok1015.github.io/ado-atlas/privacy.html`
+- **Support email:** `support.ado.atlas@gmail.com`
 
 ---
 
@@ -20,52 +20,65 @@ Visualize and manage your Azure DevOps work items as a tree, dependency graph, k
 Developer Tools
 
 ## Language
-English
+English (the extension UI is also available in German, Spanish and Russian)
 
 ## Detailed description
 ADO Atlas is a fast, no-server way to see and edit your Azure DevOps work items
 without leaving your browser. It talks directly to the Azure DevOps REST API
-using your Personal Access Token (or Microsoft sign-in) — there is no backend
-and nothing is sent to any third party.
+using your Personal Access Token or Microsoft sign-in — there is no ADO Atlas
+backend.
+
+What's new in 1.4.0
+• Board columns: hide and reorder state columns per project.
+• Test cases show their steps as a table.
+• New connect screen: paste a project link, the token is checked instantly.
+• AI editor and AI search (beta) — see below.
+• Full German, Spanish and Russian translations.
+Full list: https://github.com/Prorok1015/ado-atlas/blob/main/CHANGELOG.md
 
 Views
 • Tree — the parent/child hierarchy of epics, features, stories, tasks and bugs.
 • Graph — an interactive dependency/hierarchy graph.
-• Board — a kanban grouped by Sprint, State, or Assignee; drag cards to update.
+• Board — a kanban grouped by Sprint, State, or Assignee; drag cards to update;
+  hide and reorder state columns.
 • Sprint Gantt — per-sprint timeline with planned dates and active time.
 
 Work-item editor
-• Inline editor for title, state, assignee, priority, sprint, dates, estimate,
-  description and acceptance criteria, re-parenting, comments and change history.
-• Live markdown description with side-by-side preview, attached image hydration,
-  and #N → work-item autolinks.
-• Drag, drop, or paste files (including screenshots) right into the description
-  to upload them as Azure DevOps attachments in one shot.
-• @-mention typeahead with real Azure DevOps mentions that fire notifications.
-• Format toolbar — bold, italic, strike, inline code, headings, lists, quote,
-  link — with Ctrl/Cmd+B/I/K/` shortcuts.
-• Full-screen editor mode for long descriptions.
-• Hybrid save: state / priority / assignee / sprint / tags / dates auto-commit
-  on change; title / description / acceptance criteria stay on a manual Save
-  (Ctrl/Cmd+S) with a sticky save-status chip and a discard-confirm guard on
-  panel close, item switch, and page reload.
+• Edit title, state, assignee, priority, sprint, dates, estimate, description
+  and acceptance criteria, re-parenting, dependencies, comments and history.
+• Test case steps shown as a table (# / Action / Expected result).
+• Markdown description with preview, inline images, #N work-item links, and
+  drag-drop / paste of files as Azure DevOps attachments.
+• @-mentions that send real Azure DevOps notifications; assignee search across
+  your organization.
+• Format toolbar and keyboard shortcuts; full-screen editor.
+
+AI (optional, beta) — Chrome's on-device model or your own OpenAI / Gemini key
+• AI search: describe what you need in plain language; see how it was
+  understood before applying, fix values that don't exist in your project with
+  one click, and refine.
+• AI editor: fix grammar, make professional, shorten, expand, translate, or
+  type your own instruction — always previewed before replacing.
+• Write test steps from a story (creates a linked test case), write acceptance
+  criteria, rewrite as a user story, suggest a title.
 
 Filters and bulk actions
-• Filters by State, Type, Priority, Assignee, Sprint and Tags.
+• Filters by State, Type, Priority, Assignee, Sprint and Tags; saved presets.
 • Bulk edit: select items and set State / Sprint / Priority / Assignee at once.
-• Command palette (Ctrl/Cmd-K) to jump to any item or run a quick action.
+• Command palette (Ctrl/Cmd+K) to jump to any item or run a quick action.
 • Export the current view to CSV or JSON.
 
 Privacy first
-• Your token and data never leave your device, except requests to your own Azure
-  DevOps, Google Gemini or OpenAI (only if you add your own API key), and Google Analytics (only if you explicitly opt-in).
-• Opt-in anonymous usage telemetry helps us improve the extension; it collects no work-item data or credentials, and is off by default.
-• Files you attach go straight to your Azure DevOps; the extension keeps no
-  local copy of the bytes.
-• A PAT-expiry countdown reminds you before your token lapses.
+• Your token and data stay on your device. The extension contacts only your
+  Azure DevOps organization, the Microsoft login service if you use Microsoft
+  sign-in, and — only if you add your own key and confirm — the AI provider you
+  chose. No analytics, no tracking.
+• Files you attach go straight to your Azure DevOps; no local copy is kept.
+• The connect screen shows which token permissions are present and what is
+  limited without the optional ones.
 
-Everything is free — there are no paid tiers. Ideas that are not built yet are
-listed under Settings → Roadmap & ideas; email support.ado.atlas@gmail.com if you need one.
+Everything is free. Ideas that are not built yet are listed under
+Settings → Roadmap & ideas; email support.ado.atlas@gmail.com if you need one.
 
 ADO Atlas is an independent project and is not affiliated with or endorsed by
 Microsoft. "Azure DevOps" is a trademark of Microsoft Corporation.
@@ -79,60 +92,60 @@ Privacy policy: https://prorok1015.github.io/ado-atlas/privacy.html
 ### Single purpose (required)
 ADO Atlas lets a user view and manage their own Azure DevOps work items as a
 tree, dependency graph, kanban board, and sprint Gantt chart, by calling the
-Azure DevOps REST API directly with the user's Personal Access Token.
+Azure DevOps REST API directly with the user's own credentials.
 
 ### Permission justifications
 - **storage** — Persists the user's connection settings (organization, project),
-  their Personal Access Token, UI preferences, and a local cache of recently
-  viewed work items, so the extension works across sessions without re-entering
-  them. All of this stays on the user's device.
-- **Host permission `https://dev.azure.com/*`** — The extension's sole function is
-  to read and update the user's Azure DevOps work items; it calls the Azure
-  DevOps REST API on this host directly from the browser using the user's PAT.
-  This includes uploading attachments the user pastes / drops into the
-  description (`_apis/wit/attachments`), authenticated re-fetches of inline
-  attachment images so they can be displayed in the preview, and the
-  `_apis/IdentityPicker/Identities` typeahead used by the @-mention editor.
-  No data passes through any third-party server.
-- **Host permission `https://app.vssps.visualstudio.com/*`** — Used only to let
-  the user pick their organization and project (the Azure DevOps profile/accounts
-  endpoints live on this host). It is a convenience; the user can also type the
-  organization and project manually.
+  their Personal Access Token or sign-in tokens, UI preferences, optional AI
+  provider keys, and a local cache of recently viewed work items, so the
+  extension works across sessions. All of this stays on the user's device.
 - **identity** — Powers the optional "Sign in with Microsoft" alternative to a
-  PAT (`chrome.identity.launchWebAuthFlow`), so the user can authenticate with
-  their Microsoft Entra ID account.
+  PAT (`chrome.identity.launchWebAuthFlow`) for Microsoft Entra ID accounts.
+- **alarms** — Schedules the periodic background check for mentions and updates
+  on work items the user follows.
+- **notifications** — Shows desktop notifications when the user is mentioned in
+  a work item or a followed item changes.
+- **Host permission `https://dev.azure.com/*`** — The extension's sole function is
+  to read and update the user's Azure DevOps work items via the Azure DevOps
+  REST API on this host, including attachments the user uploads, authenticated
+  loading of inline images, and people search for @-mentions and assignment.
+- **Host permission `https://app.vssps.visualstudio.com/*`** — Lists the
+  organizations the user can access after Microsoft sign-in (the Azure DevOps
+  profile/accounts endpoints live on this host).
 - **Host permission `https://login.microsoftonline.com/*`** — Microsoft sign-in
   only: completes the OAuth (PKCE) sign-in and refreshes the access token. Not
   contacted when the user authenticates with a PAT.
-- **alarms** — Power background alarms to periodically trigger checks for notifications.
-- **notifications** — Displays rich OS-level desktop notifications when the user is mentioned in a work item or when updates occur on followed items.
-- **Host permission `https://generativelanguage.googleapis.com/*`** — Connects directly to the Google Gemini API to run advanced semantic query parsing when cloud AI provider is selected.
-- **Host permission `https://api.openai.com/*`** — Connects directly to the OpenAI API to run advanced semantic query parsing when cloud AI provider is selected.
-- **Host permission `https://www.google-analytics.com/*`** — Connects directly to Google Analytics to submit anonymous usage telemetry events (only if explicitly opted-in by the user).
+- **Optional host permission `https://generativelanguage.googleapis.com/*`** —
+  Requested only when the user adds their own Google Gemini API key; used for
+  AI search and AI text editing that the user starts.
+- **Optional host permission `https://api.openai.com/*`** — Requested only when
+  the user adds their own OpenAI API key; used for AI search and AI text editing
+  that the user starts.
 
 ### Are you using remote code?
 **No.** All scripts (including the Cytoscape/dagre libraries) are bundled in the
 package; nothing is loaded from a remote URL and no `eval` is used.
 
 ### Data usage — what the item collects (disclosures)
-- **Authentication information** (the Personal Access Token, or the Microsoft
-  Entra ID OAuth access/refresh tokens): handled. Stored locally on the device;
-  transmitted only to Azure DevOps (and, for sign-in, to Microsoft's login
-  service) to authenticate the user's own requests. Not sent to the developer or
-  any third party.
-- **Website content** (the user's work-item data fetched from Azure DevOps,
-  including titles, descriptions, comments, attachments the user uploads via
-  the description editor, and identity-typeahead results for @-mentions):
-  fetched from / sent to the user's own Azure DevOps organization only, and
-  cached locally on the device for the work-item editor session. Attachment
-  bytes are never copied or transmitted anywhere other than the user's Azure
-  DevOps organization.
-- The extension does **not** collect: personally identifiable information beyond
-  the above, location, health, financial/payment info, or web history. Anonymous usage analytics (views visited, feature usage) are collected ONLY if the user explicitly opts in.
+- **Authentication information** (Personal Access Token, or Microsoft Entra ID
+  OAuth tokens; optional AI provider API keys): stored locally on the device;
+  sent only to the service they belong to (Azure DevOps, Microsoft login, the
+  chosen AI provider). Never sent to the developer.
+- **Website content** (the user's work-item data fetched from Azure DevOps:
+  titles, descriptions, comments, attachments, people search results): sent to
+  and from the user's own Azure DevOps organization and cached locally. If — and
+  only if — the user adds their own cloud AI key and confirms the consent
+  prompt, the text the user asks the AI to work on (and, for AI search, the
+  search text plus project metadata such as field names, states, sprint/area
+  paths, tag names and team member names) is sent to that AI provider. With
+  Chrome's on-device model nothing leaves the device.
+- The extension does **not** collect location, health, financial/payment info,
+  web history, or usage analytics.
 
 ### Data usage certifications (check all that apply — all true here)
-- I do **not** sell or transfer user data to third parties (outside approved use
-  cases — the data is sent only to the user's own Azure DevOps service).
+- I do **not** sell or transfer user data to third parties, outside the
+  approved use cases (data goes to the user's own Azure DevOps and, at the
+  user's request, to the AI provider whose key the user supplied).
 - I do **not** use or transfer user data for purposes unrelated to the item's
   single purpose.
 - I do **not** use or transfer user data to determine creditworthiness or for
@@ -143,15 +156,25 @@ package; nothing is loaded from a remote URL and no `eval` is used.
 
 ---
 
-## Graphic assets to prepare (you must create these)
-- **Store icon** 128×128 PNG — already in `icons/icon-128.png`.
-- **Screenshots** — 1–5, **1280×800** (preferred) or 640×400, PNG/JPEG. Suggested:
-  1. Tree view with the work-item editor open.
-  2. Board grouped by State (kanban).
-  3. Dependency graph.
-  4. Description editor in full-screen mode with the format toolbar,
-     an inline attachment image, and the @-mention popup visible.
-  5. Sprint Gantt or filters + command palette.
-  Use a demo/sample Azure DevOps project so no confidential data is shown.
-- **Small promo tile** 440×280 (optional).
+## Test instructions (Developer Dashboard → Package → Test instructions)
+Fill in the organization, project and a PAT with **Work Items · Read & write**
+and **Project and Team · Read** (90-day expiry). Template:
+
+> 1. Install the extension and click its toolbar icon.
+> 2. On the connect screen paste `https://dev.azure.com/<org>/<project>` and the
+>    token below, then click Connect.
+> 3. Try Tree, Board (by State → Columns), Timeline and Graph; open any item to
+>    edit it; test case #30 shows the steps table.
+> 4. AI features are optional and need the reviewer's own key or Chrome's
+>    on-device model; everything else works without them.
+> Token: `<PAT>`
+
+---
+
+## Graphic assets
+- **Store icon** 128×128 PNG — `icons/icon-128.png`.
+- **Screenshots** 1280×800 — `screenshots/01-…05-*.png` (tree + details, board
+  columns, AI search, AI editor, test steps). Taken on a demo project.
+- **Promo tiles** — `screenshots/small-promo-tile.png` (440×280) and
+  `screenshots/marquee-promo-tile.png` (1400×560).
 - Do **not** include Microsoft logos or imagery in any asset.

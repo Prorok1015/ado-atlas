@@ -39,14 +39,17 @@
   <ul>
     <li><b>Tree / Graph / Board / Sprint Gantt</b> views over your work items.</li>
     <li>Inline editor: state, assignee, priority, sprint, dates, description, re-parenting, comments &amp; history.</li>
+    <li>Board columns you can hide and reorder; test steps shown as a table.</li>
     <li>Filters (State, Type, Priority, Assignee, Sprint, Tags), bulk edit, command palette, CSV/JSON export.</li>
-    <li>Talks directly to the Azure DevOps REST API with your Personal Access Token — no backend.</li>
+    <li>Optional AI (beta): search in plain language, and edit, translate or write descriptions, acceptance criteria and test steps —
+        with Chrome's on-device model or your own OpenAI / Gemini key.</li>
+    <li>Talks directly to the Azure DevOps REST API with your Personal Access Token or Microsoft sign-in — no backend.</li>
   </ul>
 
   <h2>Privacy at a glance</h2>
-  <p>Your token and data stay on your device (Chrome <code>storage.local</code>). The extension only ever contacts
-     Azure DevOps (<code>dev.azure.com</code> and <code>app.vssps.visualstudio.com</code>) — there is no analytics,
-     no tracking, and no third-party server. Full details in the
+  <p>Your token and data stay on your device (Chrome <code>storage.local</code>). The extension contacts
+     Azure DevOps, the Microsoft login service if you use Microsoft sign-in, and — only if you add your own key and
+     confirm — the cloud AI provider you chose. There is no analytics, no tracking and no ADO Atlas server. Full details in the
      <a href="privacy.html">Privacy Policy</a>.</p>
 
   <p class="note">ADO Atlas's use of data adheres to the
