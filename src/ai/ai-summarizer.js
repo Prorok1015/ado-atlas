@@ -101,10 +101,11 @@
 
   const part = (c, sel) => c.el.querySelector(sel);
 
-  // Each part stays on one line; in a narrow panel the label breaks between them.
+  // Truncated with an ellipsis in a narrow panel; the tooltip keeps the full label.
   function setHeaderRight(c, parts) {
     const r = part(c, '.ai-card-r');
     r.textContent = '';
+    r.title = (parts || []).filter(Boolean).join(' · ');
     (parts || []).filter(Boolean).forEach((t, i) => {
       if (i) r.appendChild(document.createTextNode(' '));
       r.appendChild(el('span', '', (i ? '· ' : '') + t));

@@ -440,8 +440,7 @@ body.light {
 #s_ai_summarize.on { background: var(--sel); border-color: var(--ai-accent); }
 .ai-card.ai-sum { margin-top: 0; flex: none; background: var(--panel2); box-shadow: none; }
 .ai-sum .ai-card-h { flex-wrap: nowrap; }
-.ai-sum .ai-card-r { min-width: 0; white-space: normal; text-align: right; line-height: 1.35; }
-.ai-sum .ai-card-r > span { white-space: nowrap; }
+.ai-sum .ai-card-r { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; }
 .ai-sum .ai-card-t { flex: none; }
 .ai-sum-x {
   flex: none;
