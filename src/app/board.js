@@ -46,7 +46,7 @@
       const lab=col.querySelector('.colact'),fill=col.querySelector('.tbar.cbar .tfill'),ah=sa/3600;
       if(se>0&&fill){const r=ah/se;fill.style.width=Math.min(r,1)*100+'%';fill.style.background=r>1?'#e74c3c':'var(--accent)';
         const cb=col.querySelector('.cbar');if(cb)cb.classList.toggle('over',r>1);
-        if(lab)lab.textContent=`Σ ${Math.round(ah)}/${Math.round(se)}h`;}
+        if(lab)lab.textContent='Σ '+window.i18n.t('time.hours',{n:`${Math.round(ah)}/${Math.round(se)}`});}
       else if(lab&&sa>0)lab.innerHTML='Σ<ui-icon name="clock"></ui-icon> '+hh(ah);});
   }
   async function renderBoard(){
@@ -59,9 +59,9 @@
     const today=new Date().toISOString().slice(0,10);
     const info={},finish={};iters.forEach(it=>{info[it.path]=it;finish[it.path]=it.finish;});
     const items=App.state.store.roots.map(id=>App.state.store.nodes[id]).filter(Boolean);   // SAME data as tree/graph
-    if(boardGroup==='assignee'){renderBoardByAssignee(el,items);setStatus(`${items.length} items`+capNote());annotateBoardTimes();return;}
+    if(boardGroup==='assignee'){renderBoardByAssignee(el,items);setStatus(window.i18n.t('common.items',{count:items.length})+capNote());annotateBoardTimes();return;}
     if(boardGroup==='state'){const hidN=renderBoardByState(el,items);
-      setStatus(`${items.length} items`+(hidN?' · '+window.i18n.t('board.cols.hiddenItems',{count:hidN}):'')+capNote());annotateBoardTimes();return;}
+      setStatus(window.i18n.t('common.items',{count:items.length})+(hidN?' · '+window.i18n.t('board.cols.hiddenItems',{count:hidN}):'')+capNote());annotateBoardTimes();return;}
     const groups=new Map();
     items.forEach(n=>{const k=info[n.iteration]?n.iteration:'__none__';if(!groups.has(k))groups.set(k,[]);groups.get(k).push(n);});
     groups.forEach(arr=>arr.sort(cmpBySort));  // order within column = toolbar Sort
@@ -84,10 +84,10 @@
           ?''
           :`<small>${(it.start||'').slice(0,10)}→${(fin||'').slice(0,10)}</small>`)
         :'';
-      const pinBtn=k!=='__none__'?`<button class="pin-btn${isPinned?' pinned':''}" data-path="${htmlEsc(k)}" title="${isPinned?'Unpin column':'Pin column'}"><ui-icon name="pin"></ui-icon></button>`:'';
-      h.innerHTML=(k==='__none__'?'No sprint':`${htmlEsc(it.name)} ${dateBadge} ${pinBtn}`)+'<br>'+colMeta(colItems);
+      const pinBtn=k!=='__none__'?`<button class="pin-btn${isPinned?' pinned':''}" data-path="${htmlEsc(k)}" title="${htmlEsc(window.i18n.t(isPinned?'board.unpinColumn':'board.pinColumn'))}"><ui-icon name="pin"></ui-icon></button>`:'';
+      h.innerHTML=(k==='__none__'?htmlEsc(window.i18n.t('board.noSprint')):`${htmlEsc(it.name)} ${dateBadge} ${pinBtn}`)+'<br>'+colMeta(colItems);
       if(k!=='__none__'){
-        h.style.cursor='pointer';h.title='open sprint timeline';
+        h.style.cursor='pointer';h.title=window.i18n.t('board.openSprint.title');
         h.addEventListener('click',(e)=>{
           if(e.target.closest('.pin-btn')){
             e.preventDefault();e.stopPropagation();
@@ -104,12 +104,12 @@
       col.append(h,wrap);fragment.appendChild(col);
     });
     if(canCreateSprint){                              // phantom "add sprint" column at the right end
-      const add=document.createElement('div');add.className='bcol addcol';add.title='create a new sprint';
-      add.innerHTML='<div class="addinner"><span class="plus">＋</span>New sprint</div>';
+      const add=document.createElement('div');add.className='bcol addcol';add.title=window.i18n.t('board.newSprint.title');
+      add.innerHTML='<div class="addinner"><span class="plus">＋</span>'+htmlEsc(window.i18n.t('board.newSprint'))+'</div>';
       add.onclick=()=>{if(suppressClick)return;pendingSprintItems=null;App.sprint.showSprintModal();};fragment.appendChild(add);   // plain click (not a drop)
     }
     el.appendChild(fragment);
-    setStatus(`${items.length} items`+capNote());annotateBoardTimes();
+    setStatus(window.i18n.t('common.items',{count:items.length})+capNote());annotateBoardTimes();
   }
   function renderBoardByAssignee(el,items){
     const groups=new Map();
@@ -125,7 +125,7 @@
       const arr=groups.get(k)||[];
       const col=document.createElement('div');col.className='bcol';
       const h=document.createElement('div');h.className='bhead';
-      h.innerHTML=(k?htmlEsc(k):'Unassigned')+'<br>'+colMeta(arr);
+      h.innerHTML=(k?htmlEsc(k):htmlEsc(window.i18n.t('common.unassigned')))+'<br>'+colMeta(arr);
       const wrap=document.createElement('div');wrap.className='bcards';
       arr.forEach(n=>wrap.appendChild(boardCard(n,null,'')));   // no overdue colouring in assignee view
       if(!arr.length){const ph=document.createElement('div');ph.className='empty';ph.textContent=window.i18n.t('board.dropHere');wrap.appendChild(ph);}
@@ -151,7 +151,7 @@
       const arr=groups.get(k)||[];
       const col=document.createElement('div');col.className='bcol';
       const h=document.createElement('div');h.className='bhead';
-      h.innerHTML=(k?`<span class="sbadge" style="background:${stateColor(k)}">${htmlEsc(k)}</span>`:'(no state)')+'<br>'+colMeta(arr);
+      h.innerHTML=(k?`<span class="sbadge" style="background:${stateColor(k)}">${htmlEsc(k)}</span>`:htmlEsc(window.i18n.t('common.noState')))+'<br>'+colMeta(arr);
       const wrap=document.createElement('div');wrap.className='bcards';
       arr.forEach(n=>wrap.appendChild(boardCard(n,null,today)));   // overdue colouring by target date
       if(!arr.length){const ph=document.createElement('div');ph.className='empty';ph.textContent=window.i18n.t('board.dropHere');wrap.appendChild(ph);}
@@ -292,10 +292,10 @@
     c.innerHTML=`<div class="bttl">${showAssigned&&n.assigned?personChipT(n.assigned):''}<span class="btxt">#${App.backend.nid(n.id)} ${htmlEsc(n.title)}</span></div>`+
       `<div class="bmeta">`+(showType?`<span>${htmlEsc(n.type)}</span>`:'')+
       (showPrio&&n.priority?`<span class="prio" style="background:${prioColor(n.priority)}">P${n.priority}</span>`:'')+
-      (showState?`<span>${htmlEsc(n.state)}</span>`:'')+(overdue?'<span class="od">overdue</span>':'')+`</div>`+
+      (showState?`<span>${htmlEsc(n.state)}</span>`:'')+(overdue?`<span class="od">${htmlEsc(window.i18n.t('board.overdue'))}</span>`:'')+`</div>`+
       tagsHtml+
       (showEst?`<div class="bfoot">`+(n.est!=null?`<div class="tbar"><div class="tfill"></div></div>`:'')+
-        `<span class="tlabel">${n.est!=null?'est '+(+n.est)+'h':'<ui-icon name="clock"></ui-icon> …'}</span></div>`:'');
+        `<span class="tlabel">${n.est!=null?htmlEsc(window.i18n.t('board.est',{h:fmtHours(+n.est)})):'<ui-icon name="clock"></ui-icon> …'}</span></div>`:'');
     c.addEventListener('mousedown',e=>{if(e.button===0&&!e.ctrlKey&&!e.metaKey&&!e.shiftKey)startCardDrag(e,n.id,c);});   // modifier = select, not drag
     c.onclick=(e)=>{if(suppressClick)return;
       if(e.ctrlKey||e.metaKey){e.preventDefault();bulkToggle(n.id);return;}        // Ctrl/Cmd: toggle in selection
@@ -394,19 +394,19 @@
     const el=$('sprintview');el.innerHTML='';
     const se=items.reduce((s,n)=>s+(n.est||0),0);
     const top=document.createElement('div');top.className='gtop';
-    const curMark=isCurrentSprint(it)?`<span class="curdot" title="current sprint"></span>`:'';
-    top.innerHTML=`<button class="btn" id="g_back" title="back to board">←</button>`+
-      `<span style="display:inline-flex;align-items:center;gap:6px">${curMark}<b>${htmlEsc(it.name)}</b></span> <span style="color:var(--muted)">${it.start.slice(0,10)} → ${it.finish.slice(0,10)} · ${items.length} items`+
-      `${se?' · Σest '+(Math.round(se*10)/10)+'h':''} · <span id="g_act">Σ<ui-icon name="clock"></ui-icon> …</span></span>`+
-      (canEditSprint?`<button class="btn" id="g_editdates" title="edit sprint dates"><ui-icon name="edit"></ui-icon> dates</button>`:'')+
-      `<button class="btn${sprintGroup==='assignee'?' on':''}" id="g_group" title="group rows by assignee" style="margin-left:auto">by assignee</button>`;
+    const curMark=isCurrentSprint(it)?`<span class="curdot" title="${htmlEsc(window.i18n.t('picker.sprint.current'))}"></span>`:'';
+    top.innerHTML=`<button class="btn" id="g_back" title="${htmlEsc(window.i18n.t('sprint.back.title'))}">←</button>`+
+      `<span style="display:inline-flex;align-items:center;gap:6px">${curMark}<b>${htmlEsc(it.name)}</b></span> <span style="color:var(--muted)">${it.start.slice(0,10)} → ${it.finish.slice(0,10)} · ${htmlEsc(window.i18n.t('common.items',{count:items.length}))}`+
+      `${se?' · '+htmlEsc(window.i18n.t('board.estSum',{h:fmtHours(se)})):''} · <span id="g_act">Σ<ui-icon name="clock"></ui-icon> …</span></span>`+
+      (canEditSprint?`<button class="btn" id="g_editdates" title="${htmlEsc(window.i18n.t('sprint.editDates.title'))}"><ui-icon name="edit"></ui-icon> ${htmlEsc(window.i18n.t('sprint.editDates'))}</button>`:'')+
+      `<button class="btn${sprintGroup==='assignee'?' on':''}" id="g_group" title="${htmlEsc(window.i18n.t('sprint.groupByAssignee.title'))}" style="margin-left:auto">${htmlEsc(window.i18n.t('sprint.groupByAssignee'))}</button>`;
     el.appendChild(top);
     const head=document.createElement('div');head.className='ghead';
     const hl=document.createElement('div');hl.className='glabel';head.appendChild(hl);
     const gd=document.createElement('div');gd.className='gdays';
     for(let i=0;i<N;i++){const d=new Date(s0+i*DAY),c=document.createElement('div');c.textContent=d.getUTCDate();if(i===todayIdx)c.classList.add('gtodaycol');gd.appendChild(c);}
     head.appendChild(gd);
-    const hr=document.createElement('div');hr.className='gright';hr.innerHTML='<small>est · <ui-icon name="clock"></ui-icon></small>';head.appendChild(hr);
+    const hr=document.createElement('div');hr.className='gright';hr.innerHTML='<small>'+htmlEsc(window.i18n.t('board.estShort'))+' · <ui-icon name="clock"></ui-icon></small>';head.appendChild(hr);
     el.appendChild(head);
     const mkRow=(n)=>{
       const row=document.createElement('div');row.className='grow';row.dataset.id=n.id;
@@ -427,7 +427,7 @@
       track.appendChild(bar);
       if(showToday){const tl=document.createElement('div');tl.className='gtoday';tl.style.left=todayLeft+'%';track.appendChild(tl);}
       const right=document.createElement('div');right.className='gright';
-      right.innerHTML=`<span>${n.est!=null?'est '+(+n.est)+'h':''}</span> <span class="gact"><ui-icon name="clock"></ui-icon> …</span>`;
+      right.innerHTML=`<span>${n.est!=null?htmlEsc(window.i18n.t('board.est',{h:fmtHours(+n.est)})):''}</span> <span class="gact"><ui-icon name="clock"></ui-icon> …</span>`;
       row.append(lab,track,right);return row;
     };
     if(!items.length){const e=document.createElement('div');e.className='empty';e.style.padding='12px';e.textContent=window.i18n.t('empty.noItemsMatch');el.appendChild(e);}
@@ -438,7 +438,7 @@
         const arr=groups.get(k).sort(cmpBySort);
         const ge=arr.reduce((s,n)=>s+(n.est||0),0);
         const gh=document.createElement('div');gh.className='ggroup';gh.dataset.group=k;
-        gh.innerHTML=`<span>${k?htmlEsc(k):'Unassigned'} · ${arr.length}${ge?' · Σest '+(Math.round(ge*10)/10)+'h':''}</span><span class="gact"><ui-icon name="clock"></ui-icon> …</span>`;
+        gh.innerHTML=`<span>${k?htmlEsc(k):htmlEsc(window.i18n.t('common.unassigned'))} · ${arr.length}${ge?' · '+htmlEsc(window.i18n.t('board.estSum',{h:fmtHours(ge)})):''}</span><span class="gact"><ui-icon name="clock"></ui-icon> …</span>`;
         el.appendChild(gh);
         arr.forEach(n=>{const r=mkRow(n);r.dataset.group=k;el.appendChild(r);});
       });

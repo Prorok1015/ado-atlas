@@ -1054,7 +1054,7 @@
                   </button>
                   <span class="preview-title" data-i18n="filter.builder.preview">Preview</span>
                 </div>
-                <span id="fb-preview-count">0 items</span>
+                <span id="fb-preview-count"></span>
               </div>
               <div class="fb-preview-list" id="fb-preview-list">
                 <div style="color:var(--muted); text-align:center; padding-top:20px;" data-i18n="filter.builder.noResults">No results matching filters</div>
@@ -1087,7 +1087,7 @@
               <button class="fb-ie-btn fb-ie-btn--outline" id="fb-ai-search-btn" style="position:relative; display:flex; align-items:center; gap:6px; background: linear-gradient(135deg, rgba(114,9,183,0.1), rgba(63,55,201,0.1)); border-color: rgba(99,102,241,0.3); margin-left: auto;" data-i18n-title="filter.builder.aiSearchTooltip" title="AI Search over work items (BETA)">
                 <span style="color:#a855f7; display: flex; align-items: center;"><ui-icon name="sparkles"></ui-icon></span>
                 <span data-i18n="filter.builder.aiSearch">AI Search...</span>
-                <span class="ai-beta-badge-tiny" style="position: absolute; top: -0.385rem; right: -0.385rem; font-size: 0.615rem; padding: 0 0.231rem;">BETA</span>
+                <span class="ai-beta-badge-tiny fb-beta" data-i18n="ai.beta">BETA</span>
               </button>
             </div>
             <div class="fb-actions" style="display:flex; gap:8px;">

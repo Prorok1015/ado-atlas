@@ -85,7 +85,10 @@ body.light #setup-box{--setup-ok:#1a7f37;--setup-err:#cf222e;--setup-warn:#9a670
 .setup-cap.pending{color:var(--muted)}
 .setup-cap b{color:var(--txt);font-weight:600}
 .setup-cap .setup-cap-why{color:var(--muted)}
-.setup-chip{display:inline-block;margin-left:0.308rem;line-height:1.4;font-size:0.846rem;padding:0.077rem 0.538rem;border-radius:999px;background:var(--panel2);border:1px solid var(--line);color:var(--txt)}
+/* Scope chips wrap as a group with even spacing, whatever the label length. */
+.setup-chips{display:flex;flex-wrap:wrap;align-items:center;gap:0.308rem 0.462rem;margin:0.154rem 0}
+.setup-chips .setup-chip{margin-left:0}
+.setup-chip{display:inline-block;margin-left:0.308rem;white-space:nowrap;line-height:1.4;font-size:0.846rem;padding:0.077rem 0.538rem;border-radius:999px;background:var(--panel2);border:1px solid var(--line);color:var(--txt)}
 .setup-label-row{display:flex;justify-content:space-between;align-items:baseline;gap:0.615rem}
 .setup-label-row a{font-size:0.923rem;color:var(--accent);text-decoration:none;white-space:nowrap}
 .setup-label-row a:hover{text-decoration:underline}

@@ -651,7 +651,7 @@
                       <span style="font-size: 0.85rem; font-weight: 500; color: ${cColor}; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${htmlEsc(it.title)}</span>
                     </div>
                     <div style="display: flex; align-items: center; gap: 0.5rem; flex-shrink: 0;">
-                      <span style="font-size: 0.75rem; color: var(--muted);">${htmlEsc(it.assigned || 'Unassigned')}</span>
+                      <span style="font-size: 0.75rem; color: var(--muted);">${htmlEsc(it.assigned || L('common.unassigned', 'Unassigned'))}</span>
                       <span class="rpg-badge ghost-tag">👻 ${it.days}d idle</span>
                     </div>
                   </div>
@@ -685,7 +685,7 @@
                       <span style="font-family: var(--font-mono, monospace); font-size: 0.8rem; color: var(--muted); flex-shrink: 0;">#${App.backend ? App.backend.nid(it.id) : it.id}</span>
                       <span style="font-size: 0.85rem; font-weight: 500; color: ${cColor}; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${htmlEsc(it.title)}</span>
                     </div>
-                    <span style="font-size: 0.75rem; color: var(--muted); flex-shrink: 0;">${htmlEsc(it.assigned || 'Unassigned')}</span>
+                    <span style="font-size: 0.75rem; color: var(--muted); flex-shrink: 0;">${htmlEsc(it.assigned || L('common.unassigned', 'Unassigned'))}</span>
                   </div>
                 `;
               }).join('')}
@@ -751,7 +751,7 @@
                   </div>
                   <div style="display: flex; align-items: center; gap: 0.5rem; flex-shrink: 0;">
                     <span class="state-badge">${htmlEsc(it.state)}</span>
-                    <span style="font-size: 0.75rem; color: var(--muted);">${htmlEsc(it.assigned || 'Unassigned')}</span>
+                    <span style="font-size: 0.75rem; color: var(--muted);">${htmlEsc(it.assigned || L('common.unassigned', 'Unassigned'))}</span>
                   </div>
                 </div>
               `;
@@ -912,7 +912,7 @@
                     <span style="font-family: var(--font-mono, monospace); font-size: 0.8rem; color: var(--muted); flex-shrink: 0;">#${App.backend ? App.backend.nid(it.id) : it.id}</span>
                     <span style="font-size: 0.85rem; font-weight: 500; color: ${cColor}; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${htmlEsc(it.title)}</span>
                   </div>
-                  <span style="font-size: 0.75rem; color: var(--muted); flex-shrink: 0;">${htmlEsc(it.assigned || 'Unassigned')}</span>
+                  <span style="font-size: 0.75rem; color: var(--muted); flex-shrink: 0;">${htmlEsc(it.assigned || L('common.unassigned', 'Unassigned'))}</span>
                 </div>
               `;
             }).join('')}
@@ -1970,7 +1970,7 @@
                       </div>
                     </td>
                     <td style="white-space: nowrap;"><span class="state-badge">${htmlEsc(x.state)}</span></td>
-                    <td style="white-space: nowrap;">${htmlEsc(x.assigned || 'Unassigned')}</td>
+                    <td style="white-space: nowrap;">${htmlEsc(x.assigned || L('common.unassigned', 'Unassigned'))}</td>
                   </tr>
                 `;
               }).join('')}
@@ -2028,7 +2028,7 @@
             <span class="gamified-rank-badge a-rank">IN BATTLE</span>
           </div>
           <div class="metric-value" style="color: #00d2ff;">${active.length}</div>
-          <div class="gamified-subtext"><span>Active Work Items</span></div>
+          <div class="gamified-subtext"><span>${htmlEsc(L('analytics.aging.activeItems', 'Active Work Items'))}</span></div>
         </div>
 
         <div class="metric-card gamified-card dashboard-col-6" data-metric-id="aging_danger">
@@ -2037,7 +2037,7 @@
             <span class="gamified-rank-badge ${agingWarnCount > 0 ? 'danger-rank' : 's-rank'}">${agingWarnCount > 0 ? '⚠️ STALE DANGER' : '✨ FRESH RAID'}</span>
           </div>
           <div class="metric-value" style="color: ${agingWarnCount > 0 ? '#ff4b2b' : '#2ecc71'};">${agingWarnCount}</div>
-          <div class="gamified-subtext"><span>Tasks needing urgent resolution</span></div>
+          <div class="gamified-subtext"><span>${htmlEsc(L('analytics.aging.urgent', 'Tasks needing urgent resolution'))}</span></div>
         </div>
       </div>
 
@@ -2081,7 +2081,7 @@
                         </div>
                       </td>
                       <td style="white-space: nowrap;"><span class="state-badge">${htmlEsc(x.state)}</span></td>
-                      <td style="white-space: nowrap;">${htmlEsc(x.assigned || 'Unassigned')}</td>
+                      <td style="white-space: nowrap;">${htmlEsc(x.assigned || L('common.unassigned', 'Unassigned'))}</td>
                       <td class="${alertClass}" style="text-align: right; white-space: nowrap;">
                         <div style="display: inline-flex; align-items: center; justify-content: flex-end; gap: 0.4rem; width: 100%;">
                           ${icon}
@@ -2144,7 +2144,7 @@
       <div class="analytics-section">
         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
           <h3 style="margin: 0;">${L('analytics.stale.log', 'Stale Items Log')}</h3>
-          ${stale.length > 0 ? `<button class="analytics-export-btn" id="export_stale_csv"><ui-icon name="download"></ui-icon> Export CSV</button>` : ''}
+          ${stale.length > 0 ? `<button class="analytics-export-btn" id="export_stale_csv"><ui-icon name="download"></ui-icon> ${htmlEsc(L('analytics.exportCsv', 'Export CSV'))}</button>` : ''}
         </div>
         ${stale.length === 0 ? `
           <div class="analytics-empty-section">${L('analytics.stale.empty', 'No stale items found. All active items have been updated recently.')}</div>
@@ -2175,7 +2175,7 @@
                         </div>
                       </td>
                       <td style="white-space: nowrap;"><span class="state-badge">${htmlEsc(x.state)}</span></td>
-                      <td style="white-space: nowrap;">${htmlEsc(x.assigned || 'Unassigned')}</td>
+                      <td style="white-space: nowrap;">${htmlEsc(x.assigned || L('common.unassigned', 'Unassigned'))}</td>
                       <td style="text-align: right; white-space: nowrap;">
                         <div style="display: inline-flex; align-items: center; justify-content: flex-end; gap: 0.4rem; width: 100%;">
                           <span class="rpg-badge ghost-tag">👻 Abandoned</span>
@@ -2241,7 +2241,7 @@
       <div class="analytics-section">
         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
           <h3 style="margin: 0;">${L('analytics.blocked.log', 'Blocked Items Log')}</h3>
-          ${blocked.length > 0 ? `<button class="analytics-export-btn" id="export_blocked_csv"><ui-icon name="download"></ui-icon> Export CSV</button>` : ''}
+          ${blocked.length > 0 ? `<button class="analytics-export-btn" id="export_blocked_csv"><ui-icon name="download"></ui-icon> ${htmlEsc(L('analytics.exportCsv', 'Export CSV'))}</button>` : ''}
         </div>
         ${blocked.length === 0 ? `
           <div class="analytics-empty-section">${L('analytics.blocked.empty', 'No blocked items found in the current filtered set.')}</div>
@@ -2273,7 +2273,7 @@
                         </div>
                       </td>
                       <td style="white-space: nowrap;"><span class="state-badge">${htmlEsc(x.state)}</span></td>
-                      <td style="white-space: nowrap;">${htmlEsc(x.assigned || 'Unassigned')}</td>
+                      <td style="white-space: nowrap;">${htmlEsc(x.assigned || L('common.unassigned', 'Unassigned'))}</td>
                       <td class="table-tags">${htmlEsc(x.tags)}</td>
                     </tr>
                   `;
@@ -2502,7 +2502,7 @@
       <div class="analytics-section">
         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
           <h3 style="margin: 0;">Team Scoreboard</h3>
-          ${team.length > 0 ? `<button class="analytics-export-btn" id="export_leaderboard_csv"><ui-icon name="download"></ui-icon> Export CSV</button>` : ''}
+          ${team.length > 0 ? `<button class="analytics-export-btn" id="export_leaderboard_csv"><ui-icon name="download"></ui-icon> ${htmlEsc(L('analytics.exportCsv', 'Export CSV'))}</button>` : ''}
         </div>
         <div class="table-container">
           <table class="analytics-table">

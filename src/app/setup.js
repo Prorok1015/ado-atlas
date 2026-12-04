@@ -73,7 +73,7 @@
   }
   function requestErrorText(e) {
     if (e && e.status === 401) return t('setup.pat.err401', 'Azure DevOps rejected this token. It may have expired, or it was created without the Work Items scope.');
-    if (e && e.status === 403) return t('setup.pat.err403', 'This token is missing permissions. Create one with the Work Items (Read & write) and Project and Team (Read) scopes.');
+    if (e && e.status === 403) return t('setup.pat.err403', { work: AdoCaps.CAPABILITIES.workItemsWrite.scope, project: AdoCaps.CAPABILITIES.projectTeam.scope });
     if (e && e.status) return t('setup.err.http', 'Azure DevOps returned an error (HTTP {status}). Try again in a moment.', { status: e.status });
     return t('setup.err.network', 'Couldn’t reach Azure DevOps. Check your connection and try again.');
   }
@@ -132,11 +132,12 @@
   }
   function renderPatNeeds() {
     setInvalid('setup-pat', false);
-    setHint('setup-pat-hint', '', htmlEsc(t('setup.pat.needs', 'Needs')) + ' '
-      + `<span class="setup-chip">${htmlEsc(t('setup.pat.scopeWork', 'Work Items · Read & write'))}</span>`
-      + `<span class="setup-chip">${htmlEsc(t('setup.pat.scopeProject', 'Project and Team · Read'))}</span>`
-      + '<br>' + htmlEsc(t('setup.pat.optionalScopes', 'Optional, for @mentions across the organization')) + ' '
-      + `<span class="setup-chip">${htmlEsc(t('caps.scope.identity', 'Identity · Read'))}</span>`);
+    // Scope chips stay in ADO's English wording in every language (see AdoCaps.CAPABILITIES).
+    const C = AdoCaps.CAPABILITIES, chip = cap => `<span class="setup-chip">${htmlEsc(C[cap].scope)}</span>`;
+    setHint('setup-pat-hint', '', `<span class="setup-chips"><span>${htmlEsc(t('setup.pat.needs', 'Needs'))}</span>`
+      + chip('workItemsWrite') + chip('projectTeam') + '</span>'
+      + `<span class="setup-chips"><span>${htmlEsc(t('setup.pat.optionalScopes', 'Optional, for @mentions across the organization'))}</span>`
+      + chip('identitySearch') + '</span>');
   }
   /* ---------- what the token can do (capability probes) ---------- */
   function capsKey() {
@@ -202,7 +203,7 @@
     for (const cap of ['workItems', 'projectTeam', 'identitySearch']) {
       const st = c.result[cap];
       // A token that can read but not write is still caught on the first save; ask for both up front.
-      const scope = t(cap === 'workItems' ? C.workItemsWrite.scopeKey : C[cap].scopeKey, cap === 'workItems' ? C.workItemsWrite.scope : C[cap].scope);
+      const scope = cap === 'workItems' ? C.workItemsWrite.scope : C[cap].scope;
       if (st === 'ok') rows.push(capRow('ok', '✓', label(cap)));
       else if (st === 'denied' && C[cap].required) rows.push(capRow('err', '✕', `<b>${label(cap)}</b> — ${htmlEsc(t(C[cap].whyKey, C[cap].why))} ${needs(scope)}`));
       else if (st === 'denied') rows.push(capRow('warn', '⚠', `<b>${label(cap)}</b> ${htmlEsc(t('caps.optional', '(optional)'))} — ${htmlEsc(t(C[cap].whyKey, C[cap].why))} ${needs(scope)}`));
@@ -226,7 +227,7 @@
     const C = AdoCaps.CAPABILITIES;
     el.title = denied.length
       ? t('caps.limitedTitle', 'Your token is missing some permissions: {list}. Open to see what to add.', {
-        list: denied.map(cap => t(C[cap].labelKey, C[cap].label) + ' (' + t(C[cap].scopeKey, C[cap].scope) + ')').join(', '),
+        list: denied.map(cap => t(C[cap].labelKey, C[cap].label) + ' (' + C[cap].scope + ')').join(', '),
       })
       : '';
   }

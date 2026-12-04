@@ -361,10 +361,13 @@ body.light {
 }
 .ai-set-item:hover { border-color: var(--accent); }
 .ai-set-item.sel { border-color: var(--accent); background: var(--sel); }
-.ai-set-item-name { display: flex; align-items: center; gap: 0.462rem; font-weight: 600; font-size: 0.962rem; }
-.ai-set-item-sub { font-size: 0.846rem; color: var(--muted); padding-left: 1rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ai-set-item-name { display: flex; align-items: center; flex-wrap: wrap; gap: 0.231rem 0.462rem; font-weight: 600; font-size: 0.962rem; }
+/* Long translations: the status wraps to a second line instead of being cut off. */
+.ai-set-item-sub { font-size: 0.846rem; color: var(--muted); padding-left: 1rem; overflow-wrap: anywhere; }
 .ai-set-inuse {
   margin-left: auto;
+  flex: none;
+  white-space: nowrap;
   font-size: 0.692rem;
   font-weight: 700;
   text-transform: uppercase;

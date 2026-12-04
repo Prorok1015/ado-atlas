@@ -197,7 +197,7 @@
       content.classList.remove('hidden');
       if (arrow) {
         arrow.innerHTML = isFullscreen ? '<ui-icon name="refresh-cw"></ui-icon>' : '<ui-icon name="chevron-down"></ui-icon>';
-        if (isFullscreen) arrow.title = 'Reload activity content';
+        if (isFullscreen) arrow.title = window.i18n.t('activity.reload.title');
         else arrow.title = '';
       }
       actionsGroup.classList.add('expanded');
@@ -208,7 +208,7 @@
       content.classList.add('hidden');
       if (arrow) {
         arrow.innerHTML = isFullscreen ? '<ui-icon name="refresh-cw"></ui-icon>' : '<ui-icon name="chevron-right"></ui-icon>';
-        if (isFullscreen) arrow.title = 'Reload activity content';
+        if (isFullscreen) arrow.title = window.i18n.t('activity.reload.title');
         else arrow.title = '';
       }
       actionsGroup.classList.remove('expanded');
@@ -232,10 +232,10 @@
       if (btn) btn.classList.add('on');
       if (arrow) {
         arrow.innerHTML = '<ui-icon name="refresh-cw"></ui-icon>';
-        arrow.title = 'Reload activity content';
+        arrow.title = window.i18n.t('activity.reload.title');
       }
       if (atb) {
-        atb.title = 'Reload activity content';
+        atb.title = window.i18n.t('activity.reload.title');
       }
       let bd = $('act-backdrop');
       if (!bd) {
@@ -442,7 +442,7 @@
 
     const editorContainer = document.getElementById(`inline_comment_editor_${commentId}`);
     const ed = new MarkdownEditor(editorContainer, {
-      placeholder: 'Edit your comment...',
+      placeholder: window.i18n.t('activity.editPlaceholder'),
       allowAttachments: false,
       allowMentions: true
     });
@@ -453,8 +453,8 @@
     actionsDiv.className = 'actions inline-comment-edit-actions';
     actionsDiv.style.marginTop = '8px';
     actionsDiv.innerHTML = `
-      <button type="button" class="btn btn-sm save save-comment-edit-btn" data-cid="${commentId}">Save</button>
-      <button type="button" class="btn btn-sm cancel-comment-edit-btn" data-cid="${commentId}">Cancel</button>
+      <button type="button" class="btn btn-sm save save-comment-edit-btn" data-cid="${commentId}">${htmlEsc(window.i18n.t('common.save'))}</button>
+      <button type="button" class="btn btn-sm cancel-comment-edit-btn" data-cid="${commentId}">${htmlEsc(window.i18n.t('common.cancel'))}</button>
     `;
     editorContainer.appendChild(actionsDiv);
   }
@@ -473,7 +473,7 @@
     loadStart('saving…');
     try {
       await api.updateComment(App.state.cur, commentId, text);
-      setStatus('Comment updated');
+      setStatus(window.i18n.t('activity.commentUpdated'));
       activeCommentEditors.delete(commentId);
     } catch (err) {
       setStatus('ERROR: ' + err.message, true);
@@ -487,7 +487,7 @@
     loadStart('deleting…');
     try {
       await api.deleteComment(App.state.cur, commentId);
-      setStatus('Comment deleted');
+      setStatus(window.i18n.t('activity.commentDeleted'));
     } catch (err) {
       setStatus('ERROR: ' + err.message, true);
     }
@@ -520,7 +520,7 @@
       const base = await api.browserUrl(App.state.cur);
       const url = `${base}?_a=discussion&Anchor=comment-${commentId}`;
       await navigator.clipboard.writeText(url);
-      setStatus('Comment link copied');
+      setStatus(window.i18n.t('activity.linkCopied'));
       if (btn) {
         const oldHtml = btn.innerHTML;
         btn.innerHTML = '<ui-icon name="check"></ui-icon>';
@@ -597,7 +597,7 @@
     const cacheKey = `${cid}_${type}`;
     if (reactionCache.has(cacheKey)) {
       const names = reactionCache.get(cacheKey);
-      chip.title = names.length ? names.join(', ') : 'No reactions';
+      chip.title = names.length ? names.join(', ') : window.i18n.t('activity.noReactions');
       return;
     }
 
@@ -611,11 +611,11 @@
     api.commentReactionUsers(App.state.cur, cid, type)
       .then(users => {
         reactionCache.set(cacheKey, users);
-        chip.title = users.length ? users.join(', ') : 'No reactions';
+        chip.title = users.length ? users.join(', ') : window.i18n.t('activity.noReactions');
         delete chip.dataset.fetching;
       })
       .catch(err => {
-        chip.title = 'Failed to load';
+        chip.title = window.i18n.t('activity.loadFailed');
         delete chip.dataset.fetching;
       });
   }
@@ -634,24 +634,24 @@
 
     let createdInfoHtml = '';
     if (App.state.openItem) {
-      const createdBy = App.state.openItem.createdby || 'Unknown';
-      const createdDate = App.state.openItem.createddate ? fd(App.state.openItem.createddate) : 'Unknown';
+      const createdBy = App.state.openItem.createdby || window.i18n.t('common.unknown');
+      const createdDate = App.state.openItem.createddate ? fd(App.state.openItem.createddate) : window.i18n.t('common.unknown');
       createdInfoHtml = `
         <div class="activity-created-info" style="font-size: 0.846rem; color: var(--muted); margin-bottom: 0.769rem; padding: 0 0.308rem; display: flex; align-items: center; gap: 0.462rem;">
           <ui-icon name="info" style="font-size: 1rem;"></ui-icon>
-          <span>Created by <strong style="color: var(--txt); font-weight: 500;">${htmlEsc(createdBy)}</strong> on ${createdDate}</span>
+          <span>${window.i18n.t('activity.createdBy', { who: `<strong style="color: var(--txt); font-weight: 500;">${htmlEsc(createdBy)}</strong>`, date: htmlEsc(createdDate) })}</span>
         </div>
       `;
     }
 
     let h = createdInfoHtml + `
     <div class="asec" id="activity_comments_header" style="cursor:pointer; user-select:none; display:flex; justify-content:space-between; align-items:center;">
-      <span>Comments (${cs.length})</span>
+      <span>${htmlEsc(window.i18n.t('activity.comments', { count: cs.length }))}</span>
       <span class="toggle-arrow" style="font-size:10px; color:var(--muted); transition:transform 0.1s ease">${commentsCollapsed ? '<ui-icon name="chevron-right"></ui-icon>' : '<ui-icon name="chevron-down"></ui-icon>'}</span>
     </div>
     <div id="activity_comments_list" class="${commentsCollapsed ? 'hidden' : ''}" style="display:${commentsCollapsed ? 'none' : 'flex'}; flex-direction:column; gap:8px;">
   `;
-    if(!cs.length)h+='<div class="achg">no comments</div>';
+    if(!cs.length)h+='<div class="achg">'+htmlEsc(window.i18n.t('activity.noComments'))+'</div>';
 
     const emojiMap = getEmojiMap();
 
@@ -664,14 +664,14 @@
         const data = reacts[type];
         if (data && data.count > 0) {
           const active = data.me ? 'active' : '';
-          reactHtml += `<span class="reaction-chip ${active}" data-cid="${c.id}" data-type="${type}" title="Show who reacted"><span class="emoji-symbol">${renderEmojiMarkup(type, emoji)}</span> <span class="rc-count">${data.count}</span></span>`;
+          reactHtml += `<span class="reaction-chip ${active}" data-cid="${c.id}" data-type="${type}" title="${htmlEsc(window.i18n.t('activity.whoReacted.title'))}"><span class="emoji-symbol">${renderEmojiMarkup(type, emoji)}</span> <span class="rc-count">${data.count}</span></span>`;
         }
       });
 
       const isAuthor = currentUser && c.by && (c.by.trim().toLowerCase() === currentUser.trim().toLowerCase());
       const actionsHtml = isAuthor ? `
-              <button type="button" class="c-action-btn edit-btn" title="Edit comment" data-cid="${c.id}"><ui-icon name="edit"></ui-icon></button>
-              <button type="button" class="c-action-btn delete-btn" title="Delete comment" data-cid="${c.id}"><ui-icon name="trash"></ui-icon></button>
+              <button type="button" class="c-action-btn edit-btn" title="${htmlEsc(window.i18n.t('activity.editComment.title'))}" data-cid="${c.id}"><ui-icon name="edit"></ui-icon></button>
+              <button type="button" class="c-action-btn delete-btn" title="${htmlEsc(window.i18n.t('activity.deleteComment.title'))}" data-cid="${c.id}"><ui-icon name="trash"></ui-icon></button>
     ` : '';
 
       h += `
@@ -682,8 +682,8 @@
             <span class="comment-author">${htmlEsc(c.by)}</span>
             <span class="comment-time">${fd(c.date)}</span>
             <div class="comment-actions">
-              <button type="button" class="c-action-btn copylink-btn" title="Copy link to comment" data-cid="${c.id}"><ui-icon name="link"></ui-icon></button>
-              <button type="button" class="c-action-btn react-btn" title="Add reaction" data-cid="${c.id}"><ui-icon name="smile"></ui-icon></button>
+              <button type="button" class="c-action-btn copylink-btn" title="${htmlEsc(window.i18n.t('activity.copyLink.title'))}" data-cid="${c.id}"><ui-icon name="link"></ui-icon></button>
+              <button type="button" class="c-action-btn react-btn" title="${htmlEsc(window.i18n.t('activity.addReaction.title'))}" data-cid="${c.id}"><ui-icon name="smile"></ui-icon></button>
               ${actionsHtml}
             </div>
           </div>
@@ -700,12 +700,12 @@
 
     h += `
     <div class="asec" id="activity_history_header" style="cursor:pointer; user-select:none; display:flex; justify-content:space-between; align-items:center; margin-top:8px;">
-      <span>History (${hs.length})</span>
+      <span>${htmlEsc(window.i18n.t('activity.history', { count: hs.length }))}</span>
       <span class="toggle-arrow" style="font-size:10px; color:var(--muted); transition:transform 0.1s ease">${historyCollapsed ? '<ui-icon name="chevron-right"></ui-icon>' : '<ui-icon name="chevron-down"></ui-icon>'}</span>
     </div>
     <div id="activity_history_list" class="${historyCollapsed ? 'hidden' : ''}" style="display:${historyCollapsed ? 'none' : 'flex'}; flex-direction:column; gap:6px;">
   `;
-    if(!hs.length)h+='<div class="achg">no recorded changes</div>';
+    if(!hs.length)h+='<div class="achg">'+htmlEsc(window.i18n.t('activity.noHistory'))+'</div>';
 
     hs.forEach(u => {
       const chg = u.changes.map(c => `

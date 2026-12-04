@@ -9,31 +9,32 @@
 (function (global) {
   "use strict";
 
-  // Scope names as the ADO "New token" page shows them. labelKey/whyKey are i18n keys for the UI;
+  // Scope names exactly as ADO's English "New token" page shows them — deliberately NOT translated
+  // (a half-translated name matches nothing on that page). labelKey/whyKey are i18n keys for the UI;
   // the English text here is the fallback. Write access can't be probed without writing, so
   // workItemsWrite is only ever learned from a real write.
   const CAPABILITIES = {
     workItems: {
       required: true, probe: true,
-      scope: "Work Items · Read", scopeKey: "caps.scope.workRead",
+      scope: "Work Items · Read",
       label: "Work items", labelKey: "caps.workItems.label",
       why: "this token can't read work items.", whyKey: "caps.workItems.why",
     },
     workItemsWrite: {
       required: true, probe: false,
-      scope: "Work Items · Read & write", scopeKey: "setup.pat.scopeWork",
+      scope: "Work Items · Read & write",
       label: "Editing work items", labelKey: "caps.workItemsWrite.label",
       why: "changes, comments and new items can't be saved.", whyKey: "caps.workItemsWrite.why",
     },
     projectTeam: {
       required: false, probe: true,
-      scope: "Project and Team · Read", scopeKey: "setup.pat.scopeProject",
+      scope: "Project and Team · Read",
       label: "Projects and teams", labelKey: "caps.projectTeam.label",
       why: "without it, you type the project name yourself and the Assigned list only shows recent assignees.", whyKey: "caps.projectTeam.why",
     },
     identitySearch: {
       required: false, probe: true,
-      scope: "Identity · Read", scopeKey: "caps.scope.identity",
+      scope: "Identity · Read",
       label: "Organization-wide people search", labelKey: "caps.identitySearch.label",
       why: "without it, @mentions and the Assigned picker only suggest people from your project's teams.", whyKey: "caps.identitySearch.why",
     },

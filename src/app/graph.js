@@ -337,8 +337,8 @@
     const needsLayout = opts.relayout || !hasAllCached || removed > 0 || reparented > 0;
     if(needsLayout) await runLayout(opts.fit); // relayout on topology change; fit after layout settles
     else if(opts.fit && (added > 0 || removed > 0 || reparented > 0))App.state.cy.fit(undefined,40);                        // positions unchanged -> safe to fit now
-    let statusText = `${ids.length} nodes · ${edges.length} edges`;
-    if (isTruncated) statusText += ` (truncated from ${originalCount}, change 'Max nodes' in settings)`;
+    let statusText = window.i18n.t('graph.nodes', { count: ids.length }) + ' · ' + window.i18n.t('graph.edges', { count: edges.length });
+    if (isTruncated) statusText += ' ' + window.i18n.t('graph.truncated', { count: originalCount });
     setStatus(statusText);
     syncGraphBulk();                                              // re-apply the bulk highlight to (re)added nodes
     syncCyGrid();                                                 // align the dot grid with the current pan/zoom

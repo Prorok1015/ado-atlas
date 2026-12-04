@@ -16,8 +16,8 @@
   const S = () => global.AIShared;
   const Lib = () => global.AISearchLib;
   const LEVELS = ['auto', 'fast', 'balanced', 'thorough'];
-  const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || '');
-  const MOD = isMac ? '⌘' : 'Ctrl';
+  // Shortcut hints use the app-wide style ("Ctrl+Shift+F", localized key names; ⌘ on Mac).
+  const keys = k => (global.i18n && global.i18n.kbd ? global.i18n.kbd(k) : k.join('+'));
 
   // ---- state -----------------------------------------------------------------------------------
   let overlay = null;
@@ -233,7 +233,7 @@
           <ui-icon name="sparkles" class="ais-spark"></ui-icon>
           <h2 id="ais-title" data-i18n="ai.title">AI search</h2>
           <span class="ai-beta-badge-text" data-i18n="ai.beta">BETA</span>
-          ${kbd(`${MOD} Shift F`)}
+          ${kbd(keys(['mod', 'shift', 'F']))}
           <button type="button" class="ais-x" data-act="close" data-i18n-aria-label="common.close" aria-label="Close"><ui-icon name="x"></ui-icon></button>
         </div>
 
@@ -260,7 +260,7 @@
           <div class="ais-foot">
             <span class="ais-grow"></span>
             <button type="button" class="btn" data-act="close" data-i18n="common.cancel">Cancel</button>
-            <button type="button" class="btn save" id="ais-submit" data-act="submit"><span data-i18n="ai.search">Search</span> ${kbd(`${MOD} Enter`)}</button>
+            <button type="button" class="btn save" id="ais-submit" data-act="submit"><span data-i18n="ai.search">Search</span> ${kbd(keys(['mod', 'enter']))}</button>
           </div>
         </div>
 
@@ -598,7 +598,7 @@
       <ol class="ais-steps" aria-live="polite">${stepsHtml()}</ol>
       <div class="ais-meta" id="ais-meta">${esc(metaText())}</div>
       <div class="ais-foot">
-        ${kbd('Esc')}<span class="ais-hint">${esc(L('ai.search.escHint', 'minimizes — the search keeps running'))}</span>
+        ${kbd(keys(['esc']))}<span class="ais-hint">${esc(L('ai.search.escHint', 'minimizes — the search keeps running'))}</span>
         <span class="ais-grow"></span>
         <button type="button" class="btn ais-danger" data-act="stop">${esc(L('ai.search.stop', 'Stop'))}</button>
         <button type="button" class="btn save" data-act="minimize" title="${esc(L('ai.search.minimizeTitle', 'Hide this dialog; the search continues in the background'))}">${esc(L('ai.search.minimize', 'Minimize'))}</button>

@@ -119,8 +119,8 @@ function renderAttachments(){
     box.innerHTML=`<div class="atch-empty">${htmlEsc(window.i18n.t('attach.dropHere'))}</div>`;
     return;
   }
-  const head=`<div class="atchhead"><span class="acount">${arr.length}</span> file(s)`+
-    (atchState.uploading?` · <span class="spin"></span> uploading ${atchState.uploading}…`:'')+`</div>`;
+  const head=`<div class="atchhead">${htmlEsc(window.i18n.t('attach.fileCount',{count:arr.length}))}`+
+    (atchState.uploading?` · <span class="spin"></span> ${htmlEsc(window.i18n.t('attach.uploading',{count:atchState.uploading}))}`:'')+`</div>`;
   const rows=arr.map((a,i)=>{
     const icon=isImageName(a.name)?'<ui-icon name="image"></ui-icon>':'<ui-icon name="file-text"></ui-icon>';
     const size=a.size!=null?fmtBytes(a.size):'';
@@ -128,8 +128,8 @@ function renderAttachments(){
       `<span class="aico">${icon}</span>`+
       `<a class="aname" href="#" title="${htmlEsc(a.url)}">${htmlEsc(a.name)}</a>`+
       (size?`<span class="asize">${size}</span>`:'')+
-      `<button class="ains" title="insert ${isImageName(a.name)?'image':'link'} into the description"><ui-icon name="corner-down-left"></ui-icon> insert</button>`+
-      `<button class="axdel" title="remove attachment"><ui-icon name="x"></ui-icon></button>`+
+      `<button class="ains" title="${htmlEsc(window.i18n.t(isImageName(a.name)?'attach.insertImage.title':'attach.insertLink.title'))}"><ui-icon name="corner-down-left"></ui-icon> ${htmlEsc(window.i18n.t('attach.insert'))}</button>`+
+      `<button class="axdel" title="${htmlEsc(window.i18n.t('attach.remove.title'))}"><ui-icon name="x"></ui-icon></button>`+
       `</div>`;
   }).join('');
   box.innerHTML=head+rows;

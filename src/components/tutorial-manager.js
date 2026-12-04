@@ -30,6 +30,18 @@ function positionPopover(popoverEl, targetEl, position) {
   popoverEl.style.left = `${left + window.scrollX}px`;
 }
 
+function pseudoRegistry(reg) {
+  const wrap = html => String(html || '').replace(/(^|>)([^<]*[A-Za-z][^<]*)(?=<|$)/g, (m, gt, txt) => {
+    const lead = txt.match(/^\s*/)[0], trail = txt.match(/\s*$/)[0];
+    return gt + lead + '[!' + txt.trim() + '!]' + trail;
+  });
+  const out = {};
+  for (const [id, t] of Object.entries(reg)) {
+    out[id] = { ...t, title: wrap(t.title), steps: (t.steps || []).map(st => ({ ...st, title: wrap(st.title), text: wrap(st.text) })) };
+  }
+  return out;
+}
+
 class TutorialManager {
   constructor() {
     this.registry = {};
@@ -64,7 +76,10 @@ class TutorialManager {
 
     // Fallback (and default): English source of truth.
     const response = await fetch(chrome.runtime.getURL('src/components/tutorials/tutorials.json'));
-    return await response.json();
+    const registry = await response.json();
+    // Tours are translated per language file (tutorials.<lang>.json); the pseudo locale has
+    // none, so derive it from English like locales/pseudo.json: wrap each text run in [!…!].
+    return lang === 'pseudo' ? pseudoRegistry(registry) : registry;
   }
 
   async init() {

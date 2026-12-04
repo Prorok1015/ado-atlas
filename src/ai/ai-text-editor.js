@@ -35,8 +35,9 @@
     return { left: a.x, top: a.y, right: a.x, bottom: a.y };
   }
 
-  const isMac = () => typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || '');
-  const shortcutLabel = () => (isMac() ? '⌘ J' : 'Ctrl J');
+  // App-wide shortcut style ("Ctrl+J", localized; ⌘J on Mac).
+  const keyLabel = k => (window.i18n && window.i18n.kbd ? window.i18n.kbd(k) : k.join('+'));
+  const shortcutLabel = () => keyLabel(['mod', 'J']);
 
   // ---- Environment helpers ------------------------------------------------------------------
   function prefJson(key, fallback) {
@@ -429,7 +430,7 @@
       b.classList.toggle('hot', on);
       const r = b.querySelector('.ai-item-r');
       const det = b.dataset.lang === subState.detected ? L('ai.editor.translate.detected', 'detected') : '';
-      r.innerHTML = on ? `${det ? esc(det) + ' ' : ''}<span class="ai-kbd">Enter</span>` : esc(det);
+      r.innerHTML = on ? `${det ? esc(det) + ' ' : ''}<span class="ai-kbd">${esc(keyLabel(['enter']))}</span>` : esc(det);
       if (on) { input.setAttribute('aria-activedescendant', b.id); b.scrollIntoView({ block: 'nearest' }); }
     });
   }
@@ -606,7 +607,7 @@
   function btn(act, label, cls = '', extra = '') {
     return `<button type="button" class="ai-btn ${cls}" data-card="${act}"${extra}>${label}</button>`;
   }
-  const discardBtn = () => btn('discard', `${esc(L('ai.editor.btn.discard', 'Discard'))} <span class="ai-kbd">Esc</span>`, 'ghost push');
+  const discardBtn = () => btn('discard', `${esc(L('ai.editor.btn.discard', 'Discard'))} <span class="ai-kbd">${esc(keyLabel(['esc']))}</span>`, 'ghost push');
 
   // kind: edit | acceptance | testSteps | title. c: selection context. o: { mode, target, instruction }
   function openCard(kind, c, o = {}) {
@@ -811,7 +812,7 @@
       + (c.original ? btn('insert', esc(L('ai.editor.btn.insertBelow', 'Insert below'))) : '')
       + btn('retry', esc(L('ai.editor.btn.retry', 'Try again')))
       + discardBtn();
-    extraEl(c).innerHTML = `<div class="ai-refine"><input type="text" class="ai-refine-in" placeholder="${esc(L('ai.editor.refine.placeholder', 'Refine… e.g. “shorter”, “more formal”'))}" aria-label="${esc(L('ai.editor.refine.label', 'Refine the suggestion'))}"><span class="ai-kbd">Enter</span></div>`;
+    extraEl(c).innerHTML = `<div class="ai-refine"><input type="text" class="ai-refine-in" placeholder="${esc(L('ai.editor.refine.placeholder', 'Refine… e.g. “shorter”, “more formal”'))}" aria-label="${esc(L('ai.editor.refine.label', 'Refine the suggestion'))}"><span class="ai-kbd">${esc(keyLabel(['enter']))}</span></div>`;
     if (unchanged) cardNote(c, L('ai.editor.noChange', 'AI suggested no changes.'));
   }
 
@@ -1031,7 +1032,7 @@
     c.el.querySelectorAll('.ai-chip').forEach(x => x.classList.toggle('on', x === chip));
     chip.focus({ preventScroll: true });
     const d = c.el.querySelector('[data-card="discard"]');
-    if (d) d.innerHTML = esc(L('ai.editor.btn.close', 'Close')) + ' <span class="ai-kbd">Esc</span>';
+    if (d) d.innerHTML = esc(L('ai.editor.btn.close', 'Close')) + ' <span class="ai-kbd">' + esc(keyLabel(['esc'])) + '</span>';
     notify(L('ai.editor.title.applied', 'Title updated. Not saved yet.'));
   }
 

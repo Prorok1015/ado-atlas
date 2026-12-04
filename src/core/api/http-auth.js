@@ -282,7 +282,7 @@ function tokenStillValid() {
 }
 
 function writeDeniedMessage(status) {
-  const scope = authT("setup.pat.scopeWork", "Work Items · Read & write");
+  const scope = "Work Items · Read & write";   // ADO's English scope name, never translated
   return status === 401
     ? authT("caps.write.denied401", "Your token can't change work items (HTTP 401). Add the “{scope}” scope to the token, then reconnect.", { scope })
     : authT("caps.write.denied403", "Azure DevOps refused the change (HTTP 403). Your token may lack “{scope}”, or your account isn't allowed to make this change.", { scope });

@@ -67,6 +67,15 @@ let activeWType = null; // Track current loaded work item type for sidebar
 let currentSideLayout = null;
 let czTab = 'bar';
 
+// Built-in group titles are stored in English in the saved layout; show them in the UI
+// language unless the user renamed the group.
+const SIDE_GROUP_TITLE_KEYS={group_workflow:['Workflow','side.group.workflow'],group_effort:['Effort','side.group.effort'],
+  group_classification:['Classification','side.group.classification'],group_schedule:['Schedule','side.group.schedule']};
+function sideGroupTitle(node){
+  const d=SIDE_GROUP_TITLE_KEYS[node.id];
+  return (d&&(!node.title||node.title===d[0]))?window.i18n.t(d[1]):(node.title||'');
+}
+
 function getDefaultSideLayout(wtype) {
   return {
     version: "1.0",
@@ -537,7 +546,7 @@ function applySideLayout(wtype) {
       
       const hdrEl = document.createElement('div');
       hdrEl.className = 'sg-group-hdr';
-      hdrEl.innerHTML = `<span class="toggle-arrow"><ui-icon name="chevron-down"></ui-icon></span> <span class="title-text">${htmlEsc(node.title)}</span>`;
+      hdrEl.innerHTML = `<span class="toggle-arrow"><ui-icon name="chevron-down"></ui-icon></span> <span class="title-text">${htmlEsc(sideGroupTitle(node))}</span>`;
       groupEl.appendChild(hdrEl);
       
       const bodyEl = document.createElement('div');
@@ -679,6 +688,19 @@ function applyBarLayout(){
   const bar=$('bar');if(!bar)return;
   barOrderedIds().forEach(id=>{const el=$(id);if(el)bar.appendChild(el);});   // reorder (h1 isn't listed → stays first)
   BAR_ITEMS.forEach(i=>{const el=$(i.id);if(el)el.classList.toggle('tb-hidden',barHidden.has(i.id));});
+  if(!barFitObserver&&window.ResizeObserver){barFitObserver=new ResizeObserver(fitToolbar);barFitObserver.observe(bar);}
+  fitToolbar();
+}
+// Labels vary in length per language: when the toolbar would wrap, drop to icon-only for the
+// labelled buttons that have a tooltip (CSS: #bar.bar-compact). Re-checked on every bar resize.
+let barFitObserver=null;
+function fitToolbar(){
+  const bar=$('bar');if(!bar)return;
+  bar.classList.remove('bar-compact');
+  const kids=[...bar.children].filter(c=>c.offsetParent!==null&&c.getClientRects().length);
+  if(kids.length<2)return;
+  const top=kids[0].getBoundingClientRect().top;
+  if(kids.some(c=>c.getBoundingClientRect().top>top+8))bar.classList.add('bar-compact');
 }
 let czWType = ''; // selected type to customize; empty string means default/all
 let czSupportedGroups = new Set();
@@ -1146,7 +1168,7 @@ function renderCanvas() {
       
       el.innerHTML = `<div class="sg-group-hdr">` +
         `<span class="toggle-arrow"><ui-icon name="chevron-down"></ui-icon></span>` +
-        `<span class="title-text" contenteditable="true" style="outline:none; border-bottom:1px dashed var(--muted);">${htmlEsc(node.title)}</span>` +
+        `<span class="title-text" contenteditable="true" style="outline:none; border-bottom:1px dashed var(--muted);">${htmlEsc(sideGroupTitle(node))}</span>` +
         `</div>` +
         `<div class="sg-group-body cz-preview-col" data-col-parent-id="${node.id}"></div>` +
         `<button class="cz-del-btn" title="Delete group"><ui-icon name="x"></ui-icon></button>`;
@@ -1155,7 +1177,8 @@ function renderCanvas() {
       
       const titleSpan = el.querySelector('.title-text');
       titleSpan.onblur = () => {
-        node.title = titleSpan.textContent.trim() || "New Group";
+        const typed = titleSpan.textContent.trim();
+        if (typed !== sideGroupTitle(node)) node.title = typed || "New Group";   // unchanged → keep the default (stays localized)
         saveSideLayout(czWType);
         applySideLayout(czWType);
       };

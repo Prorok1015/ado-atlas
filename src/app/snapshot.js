@@ -30,7 +30,7 @@
       App.state.store.nodes = d.nodes || {}; App.state.store.roots = d.roots; App.state.store.top = d.top || d.roots; App.state.store.kids = d.kids || {}; App.state.store.expanded = new Set(d.expanded || []);
       if (App.tree && typeof App.tree.renderTree === 'function') App.tree.renderTree();
       const age = Math.round((Date.now() - (d.ts || Date.now())) / 60000);
-      if (typeof setStatus === 'function') setStatus(App.state.store.roots.length + ' item(s) · cached' + (age > 0 ? (' ' + age + 'm ago') : '') + ' — refreshing…');
+      if (typeof setStatus === 'function') setStatus(window.i18n.t('common.items', { count: App.state.store.roots.length }) + ' · ' + window.i18n.t(age > 0 ? 'status.cachedAgo' : 'status.cached', { min: age }) + ' — ' + window.i18n.t('status.refreshing'));
       return true;
     } catch (e) { return false; }
   }

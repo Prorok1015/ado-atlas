@@ -10,7 +10,7 @@
 
   function scopeName(cap) {
     const c = global.AdoCaps && global.AdoCaps.CAPABILITIES[cap];
-    return c ? L(c.scopeKey, c.scope) : '';
+    return c ? c.scope : '';   // ADO's English scope name, never translated
   }
 
   function tokensUrl() {

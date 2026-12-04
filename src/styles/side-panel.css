@@ -170,7 +170,10 @@ body.light .comment-card,body.light #child_form,body.light #comment_editor_conta
 .activity-header h2{font-size:1rem;margin:0;color:var(--muted);font-weight:600}
 .activity-header h2 .toggle-arrow {display:inline-block;font-size:0.769rem;color:var(--muted);margin-left:0.308rem;transition:transform 0.1s ease}
 .acount-badge{background:var(--line);color:var(--txt);font-size:0.769rem;font-weight:600;border-radius:0.769rem;padding:1px 0.462rem;margin-left:0.462rem;vertical-align:middle}
-.ah-actions{display:flex;gap:0.462rem}
+.ah-actions{display:flex;gap:0.462rem;flex-wrap:wrap;justify-content:flex-end}
+/* Longer labels (e.g. ru "Дочерняя задача") wrap the button row, never the button text. */
+.activity-header{flex-wrap:wrap;gap:0.462rem}
+.activity-header h2,.ah-actions .btn{white-space:nowrap}
 .btn-sm{font-size:0.846rem;padding:0.231rem 0.615rem;min-height:1.846rem}
 
 #s_activity .asec{color:var(--muted);font-size:0.846rem;margin-top:0.462rem;text-transform:uppercase;letter-spacing:.0.308rem}

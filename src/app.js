@@ -226,7 +226,7 @@ function customLinkPrompt(defaultText) {
     document.addEventListener('keydown', onKey);
   });
 }
-function capNote(){return listCapped?' · capped, narrow the filters':'';}   // appended to count statuses when LIST_CAP was hit
+function capNote(){return listCapped?' · '+window.i18n.t('status.capped'):'';}   // appended to count statuses when LIST_CAP was hit
 // loading indicator (loadStart/loadEnd/withLoad) -> app/loading.js (bare globals)
 
 function getContextPopular(key, allVals){
@@ -356,7 +356,7 @@ function renderBadgePanel(){
     return;
   }
   let html=`<div class="bph">${htmlEsc(BADGE_PANEL_HEADER[view]?window.i18n.t(BADGE_PANEL_HEADER[view]):window.i18n.t('badgePanel.show'))}</div>`+
-    fields.map(f=>`<label><input type="checkbox" data-k="${f.key}"${badgeOn(f.key,view)?' checked':''}> ${htmlEsc(f.label)}</label>`).join('');
+    fields.map(f=>`<label><input type="checkbox" data-k="${f.key}"${badgeOn(f.key,view)?' checked':''}> ${htmlEsc(window.i18n.t(f.labelKey,f.label))}</label>`).join('');
   if(view==='graph'){
     html+=`<div class="bp-divider" style="margin:8px 0 6px;border-top:1px dashed var(--border)"></div>`+
       `<div class="bp-row" style="display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px;padding:2px 0">`+
@@ -367,7 +367,7 @@ function renderBadgePanel(){
           `<option value="1000">1000</option>`+
           `<option value="2000">2000</option>`+
           `<option value="5000">5000</option>`+
-          `<option value="999999">Unlimited</option>`+
+          `<option value="999999">${htmlEsc(window.i18n.t('badgePanel.unlimited'))}</option>`+
         `</select>`+
       `</div>`;
   }

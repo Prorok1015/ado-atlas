@@ -55,10 +55,65 @@
     }
   }
 
+  // Plural categories differ per language (ru: one/few/many), so counts use an
+  // ICU-style select inside ONE key — keeps key parity across locales:
+  //   "{count, plural, one {# item} other {# items}}"   ('=0' exact matches too)
+  let pluralRules = null, pluralLang = null;
+  function pluralCat(n) {
+    if (pluralLang !== lang) {
+      pluralLang = lang;
+      try { pluralRules = new Intl.PluralRules(lang === 'pseudo' ? 'en' : lang); }
+      catch (e) { pluralRules = new Intl.PluralRules('en'); }
+    }
+    return pluralRules.select(n);
+  }
+  function expandPlurals(tmpl, params) {
+    if (!params || typeof tmpl !== 'string' || tmpl.indexOf(', plural,') < 0) return tmpl;
+    let out = '', i = 0;
+    while (i < tmpl.length) {
+      const m = /\{(\w+), plural,/g;
+      m.lastIndex = i;
+      const hit = m.exec(tmpl);
+      if (!hit) { out += tmpl.slice(i); break; }
+      out += tmpl.slice(i, hit.index);
+      // parse "sel {text} sel {text} ... }" with brace depth
+      let j = m.lastIndex, depth = 0, sel = '', body = '', cases = {};
+      for (; j < tmpl.length; j++) {
+        const c = tmpl[j];
+        if (depth === 0) {
+          if (c === '}') break;
+          if (c === '{') { depth = 1; body = ''; continue; }
+          if (/\s/.test(c)) { continue; }
+          sel += c;
+        } else {
+          if (c === '{') depth++;
+          if (c === '}' && --depth === 0) { cases[sel] = body; sel = ''; continue; }
+          body += c;
+        }
+      }
+      const n = Number(params[hit[1]]);
+      const pick = cases['=' + n] != null ? cases['=' + n] : (cases[pluralCat(n)] != null ? cases[pluralCat(n)] : (cases.other || ''));
+      out += pick.replace(/#/g, String(params[hit[1]]));
+      i = j + 1;
+    }
+    return out;
+  }
+
   function interpolate(tmpl, params) {
+    tmpl = expandPlurals(tmpl, params);
     return (typeof global.formatMessage === 'function')
       ? global.formatMessage(tmpl, params)
       : String(tmpl == null ? '' : tmpl);
+  }
+
+  const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || '');
+  // Shortcut label in the app's one style: "Ctrl+Shift+F" (localized key names,
+  // e.g. "Strg" in German) or Mac symbols "⌘⇧F". keys: 'mod'|'shift'|'alt'|'enter'|'esc'|letter.
+  function kbd(keys) {
+    const mac = { mod: '⌘', shift: '⇧', alt: '⌥', enter: '↵', esc: 'Esc' };
+    if (isMac) return keys.map(k => mac[k] || k).join('');
+    const name = { mod: 'kbd.ctrl', shift: 'kbd.shift', alt: 'kbd.alt', enter: 'kbd.enter', esc: 'kbd.esc' };
+    return keys.map(k => (name[k] ? i18n.t(name[k]) : k)).join('+');
   }
 
   const i18n = {
@@ -87,6 +142,11 @@
       }
       return interpolate(tmpl, cleanGlobalIds(actualParams));
     },
+
+    kbd,
+
+    // Number/date formatting locale for Intl (pseudo → en).
+    locale() { return lang === 'pseudo' ? 'en' : lang; },
 
     getLang() { return lang; },
 

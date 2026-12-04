@@ -350,7 +350,7 @@ function assigneePickerProvider(){
   return {
     renderCard(v,card){
       if(!v || v === '@empty'){card.innerHTML=`<span class="pcnone">${htmlEsc(CP_L('picker.assignee.unassigned', '(unassigned)'))}</span>`;return;}
-      card.innerHTML=`${personChip(v)}<span class="pctitle">${htmlEsc(v)}</span>`;
+      card.innerHTML=`${personChip(v)}<span class="pctitle" title="${htmlEsc(v)}">${htmlEsc(v)}</span>`;   // title: the name ellipsizes next to the "me" button
     },
     localRows(q){
       q=(q||'').trim().toLowerCase();

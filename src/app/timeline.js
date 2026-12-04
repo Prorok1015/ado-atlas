@@ -19,16 +19,18 @@
     return {s,e,soft};
   }
   function tlKey(n){                                 // row group key for the current grouping
-    if(App.state.tlGroup==='sprint')return n.iteration?(sprintNames[n.iteration]||String(n.iteration).split('\\').pop()):'(no sprint)';
-    if(App.state.tlGroup==='state')return n.state||'(no state)';
-    if(App.state.tlGroup==='assignee')return n.assigned||'Unassigned';
-    if(App.state.tlGroup==='type')return n.type||'(no type)';
+    if(App.state.tlGroup==='sprint')return n.iteration?(sprintNames[n.iteration]||String(n.iteration).split('\\').pop()):window.i18n.t('picker.sprint.none');
+    if(App.state.tlGroup==='state')return n.state||window.i18n.t('common.noState');
+    if(App.state.tlGroup==='assignee')return n.assigned||window.i18n.t('common.unassigned');
+    if(App.state.tlGroup==='type')return n.type||window.i18n.t('common.noType');
     return '';
   }
   function tlMonths(t0,t1){                          // month segments spanning [t0,t1]
+    const monthFmt=new Intl.DateTimeFormat(window.i18n.locale(),{month:'short',timeZone:'UTC'});
     const out=[];let y=new Date(t0).getUTCFullYear(),m=new Date(t0).getUTCMonth();
     for(;;){const start=Date.UTC(y,m,1),end=Date.UTC(y,m+1,1)-TL_DAY;if(start>t1)break;
-      const lab=new Date(start).toLocaleString(window.i18n.getLang(),{month:'short'})+(m===0?(" '"+String(y).slice(2)):'');
+      // UTC: start is UTC midnight, a local-time format shows the previous month west of Greenwich.
+      const lab=monthFmt.format(new Date(start))+(m===0?(" ’"+String(y).slice(2)):'');
       out.push({start,end,label:lab});m++;if(m>11){m=0;y++;}}
     return out;
   }
@@ -42,7 +44,7 @@
     items.forEach(n=>{const d=tlDates(n);if(d){n._tl=d;dated.push(n);}else undated.push(n);});
     if(!dated.length){
       el.innerHTML='<div class="tlempty">'+(items.length?window.i18n.t('timeline.noDatedItems',{count:items.length}):window.i18n.t('status.nothingMatches'))+'</div>';
-      setStatus(`${items.length} items · 0 scheduled`+capNote());return;
+      setStatus(window.i18n.t('common.items',{count:items.length})+' · '+window.i18n.t('timeline.scheduled',{count:0})+capNote());return;
     }
     let min=Infinity,max=-Infinity;dated.forEach(n=>{if(n._tl.s<min)min=n._tl.s;if(n._tl.e>max)max=n._tl.e;});
     const today=AdoLib.localDayUtc(new Date());
@@ -86,7 +88,7 @@
       `</div>`;
     // sp (optional) = the group's sprint window {s,e}; bars outside it are flagged.
     const rowHTML=(n,sp)=>{const t=n._tl,oos=sp&&(t.s<sp.s||t.e>sp.e);
-      const tip=`${n.start?prettyDate(n.start):(t.soft?'sprint start':'?')} → ${(n.target||n.due)?prettyDate(n.target||n.due):(t.soft?'sprint finish':'?')}`+(oos?'  dates fall outside the sprint':'');
+      const tip=`${n.start?prettyDate(n.start):(t.soft?window.i18n.t('timeline.sprintStart'):'?')} → ${(n.target||n.due)?prettyDate(n.target||n.due):(t.soft?window.i18n.t('timeline.sprintFinish'):'?')}`+(oos?'  '+window.i18n.t('timeline.outsideSprint'):'');
       const prefix=(showTlPrio&&n.priority)?('P'+n.priority+' '):'';
       return `<div class="tlrow${App.state.bulkSel.has(n.id)?' bulksel':''}" data-id="${n.id}">${lab(n)}<div class="tltrack" style="width:${W}px"><div class="tlbar${t.soft?' soft':''}${oos?' oos':''}" style="left:${xOf(t.s)}px;width:${wOf(t.s,t.e)}px;background-color:${tyColor(n.type)}" title="${htmlEsc(tip)}">${htmlEsc(prefix)}#${App.backend.nid(n.id)} ${htmlEsc(n.title)}</div></div></div>`;};
     const byStart=(a,b)=>(a._tl.s-b._tl.s)||(a.id-b.id);
@@ -94,18 +96,19 @@
       let label=htmlEsc(k)+' · '+arr.length,track;
       if(sp){                                          // sprint grouping: draw the sprint's own date span as a reference line
         label+=`  (${ymd(sp.s)} → ${ymd(sp.e)})`;
-        track=`<div class="tlsprintspan" style="left:${xOf(sp.s)}px;width:${wOf(sp.s,sp.e)}px" title="sprint window ${prettyDate(ymd(sp.s))} → ${prettyDate(ymd(sp.e))}"></div>`;
+        track=`<div class="tlsprintspan" style="left:${xOf(sp.s)}px;width:${wOf(sp.s,sp.e)}px" title="${htmlEsc(window.i18n.t('timeline.sprintWindow',{from:prettyDate(ymd(sp.s)),to:prettyDate(ymd(sp.e))}))}"></div>`;
       }else{const datedInGroup = arr.filter(n=>n._tl);
         if(datedInGroup.length){const gs=Math.min(...datedInGroup.map(n=>n._tl.s)),ge=Math.max(...datedInGroup.map(n=>n._tl.e));
           track=`<div class="tlgroupbar" style="left:${xOf(gs)}px;width:${wOf(gs,ge)}px"></div>`;}
         else{track=`<div class="tlgroupbar" style="display:none"></div>`;}}
       return `<div class="tlgrouprow"><div class="tlgrouplabel" style="width:${LW}px">${label}</div><div class="tlgrouptrack" style="width:${W}px">${track}</div></div>`;};
     let rows='';
+    const noDates='— '+htmlEsc(window.i18n.t('timeline.noDates'))+' —';
     if(App.state.tlGroup==='none'){
       dated.sort(byStart).forEach(n=>{rows+=rowHTML(n);});
       if(undated.length){
-        rows+=`<div class="tlgrouprow"><div class="tlgrouplabel" style="width:${LW}px">No dates · ${undated.length}</div><div class="tlgrouptrack" style="width:${W}px"></div></div>`;
-        undated.sort((a,b)=>a.id-b.id).forEach(n=>{rows+=`<div class="tlrow${App.state.bulkSel.has(n.id)?' bulksel':''}" data-id="${n.id}">${lab(n)}<div class="tltrack" style="width:${W}px"><span class="tlnodate">— no dates —</span></div></div>`;});
+        rows+=`<div class="tlgrouprow"><div class="tlgrouplabel" style="width:${LW}px">${htmlEsc(window.i18n.t('timeline.noDatesGroup'))} · ${undated.length}</div><div class="tlgrouptrack" style="width:${W}px"></div></div>`;
+        undated.sort((a,b)=>a.id-b.id).forEach(n=>{rows+=`<div class="tlrow${App.state.bulkSel.has(n.id)?' bulksel':''}" data-id="${n.id}">${lab(n)}<div class="tltrack" style="width:${W}px"><span class="tlnodate">${noDates}</span></div></div>`;});
       }
     }else{
       const groups=new Map();
@@ -119,14 +122,14 @@
         if(App.state.tlGroup==='sprint'&&gDated.length){const it=_sprint(gDated[0].iteration);if(it&&it.start&&it.finish)sp={s:Date.parse(it.start.slice(0,10)),e:Date.parse(it.finish.slice(0,10))};}
         rows+=groupHead(k,arr,sp);
         gDated.forEach(n=>{rows+=rowHTML(n,sp);});
-        gUndated.forEach(n=>{rows+=`<div class="tlrow${App.state.bulkSel.has(n.id)?' bulksel':''}" data-id="${n.id}">${lab(n)}<div class="tltrack" style="width:${W}px"><span class="tlnodate">— no dates —</span></div></div>`;});
+        gUndated.forEach(n=>{rows+=`<div class="tlrow${App.state.bulkSel.has(n.id)?' bulksel':''}" data-id="${n.id}">${lab(n)}<div class="tltrack" style="width:${W}px"><span class="tlnodate">${noDates}</span></div></div>`;});
       });
     }
     const prevScroll=el.scrollLeft;                  // preserve horizontal scroll across re-renders
     el.innerHTML=`<div class="tlcanvas">`+
-      `<div class="tlhead"><div class="tlcorner" style="width:${LW}px">${months.length} mo · ${dated.length} scheduled<div class="tl-col-resizer"></div></div><div class="tlaxis" style="width:${W}px">${axis}${ticks}</div></div>`+
+      `<div class="tlhead"><div class="tlcorner" style="width:${LW}px">${htmlEsc(window.i18n.t('timeline.months',{count:months.length}))} · ${htmlEsc(window.i18n.t('timeline.scheduled',{count:dated.length}))}<div class="tl-col-resizer"></div></div><div class="tlaxis" style="width:${W}px">${axis}${ticks}</div></div>`+
       `<div class="tlbody"><div class="tlgrid" style="left:${LW}px;width:${W}px">${grid}</div>${rows}</div></div>`;
-    setStatus(`${dated.length} scheduled · ${undated.length} no dates`+capNote());
+    setStatus(window.i18n.t('timeline.scheduled',{count:dated.length})+' · '+window.i18n.t('timeline.undated',{count:undated.length})+capNote());
     if(prevScroll>0)el.scrollLeft=prevScroll;        // keep the user's position on a re-render
     else if(today>=r0&&today<=r1)el.scrollLeft=Math.max(0,xOf(today)-Math.round(el.clientWidth*0.35));   // first paint: centre on today
   }
