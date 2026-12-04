@@ -356,9 +356,10 @@
   const TEST_CASE_TYPE = 'Test Case';
   const TEST_SOURCE_TYPES = ['Issue', 'User Story', 'Product Backlog Item', 'Requirement', 'Feature', 'Bug'];
 
-  function canWriteTestSteps(type) {
+  function isStoryType(type) {
     return TEST_SOURCE_TYPES.includes(type);
   }
+  const canWriteTestSteps = isStoryType;
 
   // Most-recent-first list of unique entries, capped.
   function pushRecent(list, value, max = 5) {
@@ -373,7 +374,7 @@
     wordDiff,
     EDIT_MODES, buildEditPrompt, buildAcceptancePrompt, buildTestStepsPrompt, buildTitlePrompt, TEST_STEPS_SCHEMA,
     cleanResult, preserveWhitespace, parseJsonLoose, parseTestStepsResponse, parseTitleOptions, formatCriteria, stepsToMarkdownTable,
-    TEST_CASE_TYPE, TEST_SOURCE_TYPES, canWriteTestSteps, pushRecent,
+    TEST_CASE_TYPE, TEST_SOURCE_TYPES, canWriteTestSteps, isStoryType, pushRecent,
   };
 
   global.AIEditLib = AIEditLib;

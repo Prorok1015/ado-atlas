@@ -88,12 +88,11 @@
     }
   }
 
-  // The side-panel work item the editor belongs to, or null (comment editors elsewhere, no item).
+  // Item actions write to the description, criteria or title, so only those editors get them — never comments.
   function itemContext(editor) {
     const S = global.App && App.state;
     if (!S || S.cur == null || !S.orig) return null;
-    const inSide = editor && (editor === S.descEditor || editor === S.acEditor || (editor.container && editor.container.closest && editor.container.closest('#side')));
-    if (!inSide) return null;
+    if (!editor || (editor !== S.descEditor && editor !== S.acEditor)) return null;
     const node = S.store && S.store.nodes ? S.store.nodes[S.cur] : null;
     const titleEl = document.getElementById('s_title');
     return {
@@ -280,7 +279,7 @@
         rows.push(menuItem({ act: 'testSteps', icon: ITEM_ACTIONS.testSteps.icon, label: L(ITEM_ACTIONS.testSteps.key, ITEM_ACTIONS.testSteps.label), disabled: noType,
           hint: noType ? L('ai.editor.steps.noType', 'This project has no “Test Case” work item type.') : '' }));
       }
-      rows.push(menuItem({ act: 'userStory', icon: ITEM_ACTIONS.userStory.icon, label: L(ITEM_ACTIONS.userStory.key, ITEM_ACTIONS.userStory.label), disabled: !hasText && !item.title.trim() }));
+      if (K().isStoryType(item.type)) rows.push(menuItem({ act: 'userStory', icon: ITEM_ACTIONS.userStory.icon, label: L(ITEM_ACTIONS.userStory.key, ITEM_ACTIONS.userStory.label), disabled: !hasText && !item.title.trim() }));
       if (item.titleEl && !item.titleEl.disabled) rows.push(menuItem({ act: 'title', icon: ITEM_ACTIONS.title.icon, label: L(ITEM_ACTIONS.title.key, ITEM_ACTIONS.title.label) }));
       if (rows.length) html += `<div class="ai-sec" role="presentation">${esc(L('ai.editor.section.item', 'For this work item'))}</div>` + rows.join('');
     }
